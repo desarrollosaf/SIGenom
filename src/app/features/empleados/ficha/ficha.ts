@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { Observable } from 'rxjs';
+import { concat, type Observable } from 'rxjs';
 import { ApiService, mensajeDeError } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AvisosService } from '../../../core/services/avisos.service';
@@ -15,7 +15,7 @@ import { MarcasClave } from '../../../shared/marcas-clave/marcas-clave';
 import { Recibo } from '../../../shared/recibo/recibo';
 
 type Pestana = 'general' | 'conceptos' | 'descuentos' | 'cuentas' | 'movimientos' | 'recibos' | 'personales';
-type Cajones = 'marcas' | 'editar' | 'descuento' | 'baja' | 'permiso' | 'reingreso' | 'curp' | 'recibo' | null;
+type Cajones = 'marcas' | 'linea' | 'editar' | 'descuento' | 'baja' | 'permiso' | 'reingreso' | 'curp' | 'recibo' | null;
 
 const NOMBRE_MOVIMIENTO: Record<string, string> = {
   alta: 'Alta',
@@ -79,6 +79,16 @@ export class FichaEmpleadoPagina {
 
   // Formularios
   protected edicion: Record<string, unknown> = {};
+  protected linea: {
+    conceptoId: number;
+    clave: number;
+    descripcion: string;
+    naturaleza: 'P' | 'D';
+    cotiza: boolean;
+    fija: { importe: number; gravaIsr: boolean | null; timbra: boolean | null; original: { importe: number; gravaIsr: boolean | null; timbra: boolean | null } } | null;
+    capturas: { id: number; importe: number; gravaIsr: boolean | null; timbra: boolean | null; origen: string; referencia: string | null; original: { importe: number; gravaIsr: boolean | null; timbra: boolean | null } }[];
+  } | null = null;
+  protected readonly nombresOrigenCaptura: Record<string, string> = { legado: 'Sistema anterior', manual: 'Capturada a mano', masiva: 'Captura a varias personas', personal: 'Personal', checador: 'Checadores', prestamos: 'Préstamos' };
   protected nuevoFijo = this.movimientoVacio();
   protected nuevaCaptura = this.movimientoVacio();
   protected marcasFijo: { conceptoId: number; nombre: string; importe: number; gravaIsr: boolean | null; timbra: boolean | null } | null = null;
@@ -154,6 +164,89 @@ export class FichaEmpleadoPagina {
 
   protected clave(id: number | null) {
     return this.conceptos().find((c) => c.id === id) ?? null;
+  }
+
+  // --- Editar una línea de su quincena (fija o capturada) ---
+  protected abrirLinea(l: QuincenaEmpleado['lineas'][number]): void {
+    this.linea = {
+      conceptoId: l.conceptoId,
+      clave: l.clave,
+      descripcion: l.descripcion,
+      naturaleza: l.naturaleza,
+      cotiza: l.factorIssemym > 0,
+      fija: l.fija ? { ...l.fija, original: { ...l.fija } } : null,
+      capturas: l.capturas.map((c) => ({ ...c, original: { importe: c.importe, gravaIsr: c.gravaIsr, timbra: c.timbra } })),
+    };
+    this.cajon.set('linea');
+  }
+
+  /** Lo que dice el catálogo de la clave, para cuando la marca va vacía. */
+  protected catalogo(conceptoId: number) {
+    const k = this.clave(conceptoId);
+    return { gravaIsr: k?.gravaIsr ?? false, timbra: k?.timbra ?? true };
+  }
+
+  protected cambiada(x: { importe: number; gravaIsr: boolean | null; timbra: boolean | null; original: { importe: number; gravaIsr: boolean | null; timbra: boolean | null } }): boolean {
+    return Number(x.importe) !== x.original.importe || x.gravaIsr !== x.original.gravaIsr || x.timbra !== x.original.timbra;
+  }
+
+  protected lineaCambiada(): boolean {
+    const l = this.linea;
+    return !!l && ((!!l.fija && this.cambiada(l.fija)) || l.capturas.some((c) => this.cambiada(c)));
+  }
+
+  protected lineaValida(): boolean {
+    const l = this.linea;
+    const ok = (n: number) => Number.isFinite(Number(n)) && Number(n) > 0;
+    return !!l && (!l.fija || ok(l.fija.importe)) && l.capturas.every((c) => ok(c.importe));
+  }
+
+  /** Guarda lo que cambió, una por una, y recalcula su quincena. */
+  protected guardarLinea(): void {
+    const l = this.linea;
+    if (!l || !this.lineaValida()) return;
+    const id = this.ficha()!.id;
+    const pasos: Observable<unknown>[] = [];
+    if (l.fija && this.cambiada(l.fija)) {
+      pasos.push(this.api.fijarConcepto(id, l.conceptoId, { importe: Number(l.fija.importe), gravaIsr: l.naturaleza === 'D' ? null : l.fija.gravaIsr, timbra: l.fija.timbra }));
+    }
+    for (const c of l.capturas.filter((x) => this.cambiada(x))) {
+      pasos.push(this.api.marcarCaptura(c.id, { importe: Number(c.importe), gravaIsr: l.naturaleza === 'D' ? null : c.gravaIsr, timbra: c.timbra }));
+    }
+    if (!pasos.length) return;
+    this.guardando.set(true);
+    concat(...pasos).subscribe({
+      complete: () => {
+        this.guardando.set(false);
+        this.cajon.set(null);
+        this.avisos.exito('Guardado. Así sale en su quincena.');
+        this.cargar(id);
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.avisos.error(mensajeDeError(e));
+        this.cargar(id);
+      },
+    });
+  }
+
+  protected async borrarCaptura(c: { id: number; importe: number; origen: string }): Promise<void> {
+    const l = this.linea!;
+    const delAnterior = c.origen === 'legado';
+    const ok = await this.avisos.confirmar({
+      titulo: 'Quitar de esta quincena',
+      texto: `Se quita ${l.descripcion} por ${c.importe.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}.${delAnterior ? ' Viene de lo que pagó el sistema anterior: la quincena ya no cuadrará con lo pagado.' : ''} Queda en la bitácora.`,
+      accion: 'Quitar',
+      peligro: true,
+    });
+    if (!ok) return;
+    this.ejecutar(this.api.borrarCaptura(c.id), 'Quitado de la quincena.');
+  }
+
+  protected async quitarFijaLinea(): Promise<void> {
+    const l = this.linea!;
+    this.cajon.set(null);
+    await this.quitarFijo(l.conceptoId, l.descripcion);
   }
 
   protected abrirMarcas(c: FichaEmpleado['fijos'][number]): void {

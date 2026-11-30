@@ -95,7 +95,7 @@
           @for (o of q.observaciones; track o) {<p class="nota ambar chico" style="margin-bottom: 8px">{{ o }}</p>}
           <div class="tabla-marco">
             <table class="tabla">
-              <thead><tr><th class="min">Clave</th><th>Concepto</th><th>De dónde sale</th><th>Grava</th><th>Cotiza</th><th>Timbra</th><th class="der">Percepción</th><th class="der">Deducción</th></tr></thead>
+              <thead><tr><th class="min">Clave</th><th>Concepto</th><th>De dónde sale</th><th>Grava</th><th><span title="Cuenta para las cuotas del ISSEMyM (511, 512 y 549)">Cotiza</span></th><th>Timbra</th><th class="der">Percepción</th><th class="der">Deducción</th><th class="min"></th></tr></thead>
               <tbody>
                 @for (l of q.lineas; track $index) {
                   <tr>
@@ -111,12 +111,17 @@
                     <td class="chico" [class.tenue]="!l.timbra">{{ l.timbra ? 'Sí' : 'No' }}</td>
                     <td class="der cifra">{{ l.naturaleza === 'P' ? (l.importe | moneda) : '' }}</td>
                     <td class="der cifra negativo">{{ l.naturaleza === 'D' ? (l.importe | moneda) : '' }}</td>
+                    <td>
+                      @if (puede() && q.periodo.id && (l.fija || l.capturas.length)) {
+                        <button type="button" class="boton-icono" (click)="abrirLinea(l)" [attr.aria-label]="'Editar ' + l.descripcion" title="Editar"><app-icono nombre="editar" [tamano]="15" /></button>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
               <tfoot>
-                <tr><td colspan="6">Totales</td><td class="der cifra">{{ q.totalPercepciones | moneda }}</td><td class="der cifra">{{ q.totalDeducciones | moneda }}</td></tr>
-                <tr><td colspan="6">Neto estimado</td><td class="der cifra" colspan="2" style="color: var(--acento); font-size: 1rem">{{ q.neto | moneda }}</td></tr>
+                <tr><td colspan="6">Totales</td><td class="der cifra">{{ q.totalPercepciones | moneda }}</td><td class="der cifra">{{ q.totalDeducciones | moneda }}</td><td></td></tr>
+                <tr><td colspan="6">Neto estimado</td><td class="der cifra" colspan="2" style="color: var(--acento); font-size: 1rem">{{ q.neto | moneda }}</td><td></td></tr>
               </tfoot>
             </table>
           </div>
@@ -350,6 +355,59 @@
     <ng-container pie>
       <button type="button" class="boton" (click)="cajon.set(null)">Cancelar</button>
       <button type="button" class="boton primario" [disabled]="guardando()" (click)="guardarMarcas()">Guardar</button>
+    </ng-container>
+  </app-cajon>
+
+  <app-cajon [abierto]="cajon() === 'linea'" [titulo]="linea ? linea.clave.toString().padStart(3, '0') + ' · ' + linea.descripcion : ''" [antetitulo]="f.nombre" (cerrar)="cajon.set(null)">
+    @if (linea; as l) {
+      <p class="apagado chico" style="margin-bottom: 16px">
+        Solo para esta persona. Lo que cambies en <strong>Fija</strong> vale en cada quincena; en <strong>Capturada</strong>, solo en la {{ quincena()?.periodo?.nombre }}.
+      </p>
+
+      @if (l.fija; as x) {
+        <section class="fuente">
+          <div class="fuente-cabeza"><span class="insignia sin-punto verde">Fija · cada quincena</span><button type="button" class="boton fantasma chico peligro-texto" (click)="quitarFijaLinea()">Quitar clave fija</button></div>
+          <label class="etiqueta" for="linea-fija">Importe por quincena</label>
+          <input id="linea-fija" class="campo cifra" type="number" min="0.01" step="0.01" [(ngModel)]="x.importe" />
+          <div class="marcas-linea">
+            @if (l.naturaleza === 'P') {
+              <label class="casilla"><input type="checkbox" [ngModel]="x.gravaIsr ?? catalogo(l.conceptoId).gravaIsr" (ngModelChange)="x.gravaIsr = $event" />Grava ISR</label>
+            }
+            <label class="casilla"><input type="checkbox" [ngModel]="x.timbra ?? catalogo(l.conceptoId).timbra" (ngModelChange)="x.timbra = $event" />Se timbra</label>
+            @if (x.gravaIsr !== null || x.timbra !== null) {<button type="button" class="boton fantasma chico" (click)="x.gravaIsr = null; x.timbra = null">Como el catálogo</button>}
+          </div>
+        </section>
+      }
+
+      @for (c of l.capturas; track c.id) {
+        <section class="fuente">
+          <div class="fuente-cabeza">
+            <span class="insignia sin-punto ambar">Capturada · solo esta quincena</span>
+            <button type="button" class="boton-icono" (click)="borrarCaptura(c)" [attr.aria-label]="'Quitar captura de ' + l.descripcion" title="Quitar de esta quincena"><app-icono nombre="basura" [tamano]="15" /></button>
+          </div>
+          <p class="tenue chico" style="margin: 0 0 8px">{{ nombresOrigenCaptura[c.origen] ?? c.origen }}{{ c.referencia ? ' · ' + c.referencia : '' }}</p>
+          @if (c.origen === 'legado') {<p class="nota ambar chico" style="margin-bottom: 8px">Es lo que pagó el sistema anterior en esta quincena. Si la cambias, ya no cuadrará con lo pagado.</p>}
+          <label class="etiqueta" [for]="'linea-cap-' + c.id">Importe</label>
+          <input [id]="'linea-cap-' + c.id" class="campo cifra" type="number" min="0.01" step="0.01" [(ngModel)]="c.importe" />
+          <div class="marcas-linea">
+            @if (l.naturaleza === 'P') {
+              <label class="casilla"><input type="checkbox" [ngModel]="c.gravaIsr ?? catalogo(l.conceptoId).gravaIsr" (ngModelChange)="c.gravaIsr = $event" />Grava ISR</label>
+            }
+            <label class="casilla"><input type="checkbox" [ngModel]="c.timbra ?? catalogo(l.conceptoId).timbra" (ngModelChange)="c.timbra = $event" />Se timbra</label>
+            @if (c.gravaIsr !== null || c.timbra !== null) {<button type="button" class="boton fantasma chico" (click)="c.gravaIsr = null; c.timbra = null">Como el catálogo</button>}
+          </div>
+        </section>
+      }
+
+      @if (l.naturaleza === 'P') {
+        <p class="tenue chico" style="margin-top: 4px">
+          <strong>Cotiza al ISSEMyM: {{ l.cotiza ? 'sí' : 'no' }}.</strong> Quiere decir que cuenta para las cuotas del ISSEMyM (511, 512 y 549). Lo define la clave en Catálogos, no cada persona.
+        </p>
+      }
+    }
+    <ng-container pie>
+      <button type="button" class="boton" (click)="cajon.set(null)">Cancelar</button>
+      <button type="button" class="boton primario" [disabled]="!lineaCambiada() || !lineaValida() || guardando()" (click)="guardarLinea()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
     </ng-container>
   </app-cajon>
 

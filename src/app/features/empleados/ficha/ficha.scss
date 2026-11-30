@@ -114,3 +114,32 @@
 .origen + .origen {
   margin-left: 4px;
 }
+
+.fuente {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--linea);
+  border-radius: 12px;
+}
+
+.fuente-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.marcas-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 6px;
+}
+
+.peligro-texto {
+  color: var(--rojo);
+}

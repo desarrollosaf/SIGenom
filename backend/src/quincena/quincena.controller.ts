@@ -58,6 +58,8 @@ class CapturaDto {
 class MarcasDto {
   @IsOptional() @IsBoolean() gravaIsr?: boolean | null;
   @IsOptional() @IsBoolean() timbra?: boolean | null;
+  /** Si viene, también cambia el importe. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) importe?: number;
 }
 
 class ProbarCapturaDto {
@@ -248,7 +250,7 @@ export class QuincenaController {
   @Roles(...PUEDEN_OPERAR)
   @HttpCode(HttpStatus.NO_CONTENT)
   marcarCaptura(@Param('id', ParseIntPipe) id: number, @Body() dto: MarcasDto, @Usuario() u: UsuarioActual) {
-    return this.capturas.marcar(id, { gravaIsr: dto.gravaIsr ?? null, timbra: dto.timbra ?? null }, u.usuario);
+    return this.capturas.marcar(id, { gravaIsr: dto.gravaIsr ?? null, timbra: dto.timbra ?? null }, u.usuario, dto.importe);
   }
 
   @Delete('capturas/:id')

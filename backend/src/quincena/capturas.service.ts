@@ -169,16 +169,17 @@ export class CapturasService {
   }
 
   /** Cambia si esta captura grava o se timbra (null = como la quincena o el catálogo). */
-  async marcar(id: number, marcas: { gravaIsr: boolean | null; timbra: boolean | null }, usuario: string) {
+  /** Grava y timbra de una captura y, si se manda, su importe. */
+  async marcar(id: number, marcas: { gravaIsr: boolean | null; timbra: boolean | null }, usuario: string, importe?: number) {
     const captura = await this.capturas.findByPk(id, { include: [Concepto] });
     if (!captura) throw new NotFoundException('La captura ya no existe');
     await this.periodos.abierto(captura.periodoId);
     if (captura.concepto.calculado) throw new BadRequestException(`${captura.concepto.descripcion} lo calcula el sistema; usa los ajustes de la quincena.`);
     if (captura.concepto.naturaleza === 'D' && marcas.gravaIsr !== null) throw new BadRequestException('Las deducciones no gravan ISR.');
-    const antes = { gravaIsr: captura.gravaIsr, timbra: captura.timbra };
-    await captura.update(marcas);
+    const antes = { gravaIsr: captura.gravaIsr, timbra: captura.timbra, importe: captura.importe };
+    await captura.update({ ...marcas, ...(importe !== undefined ? { importe } : {}) });
     await this.bitacora.registrar({
-      usuario, entidad: 'captura', entidadId: id, accion: 'marcas', antes,
+      usuario, entidad: 'captura', entidadId: id, accion: importe !== undefined && importe !== antes.importe ? 'edita' : 'marcas', antes,
       despues: { ...marcas, importe: captura.importe, empleadoId: captura.empleadoId, conceptoId: captura.conceptoId, periodoId: captura.periodoId },
     });
   }

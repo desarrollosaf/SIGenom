@@ -181,7 +181,20 @@ export type OrigenClave = 'calculado' | 'fija' | 'plazo' | 'captura';
 export interface QuincenaEmpleado {
   periodo: { id: number | null; nombre: string; estado: EstadoPeriodo | null };
   dias: number;
-  lineas: { conceptoId: number; clave: number; descripcion: string; naturaleza: 'P' | 'D'; importe: number; gravadoIsr: number; timbra: boolean; factorIssemym: number; origenes: OrigenClave[] }[];
+  lineas: {
+    conceptoId: number;
+    clave: number;
+    descripcion: string;
+    naturaleza: 'P' | 'D';
+    importe: number;
+    gravadoIsr: number;
+    timbra: boolean;
+    factorIssemym: number;
+    origenes: OrigenClave[];
+    /** Su clave fija, si tiene; null en las marcas = como el catálogo. */
+    fija: { importe: number; gravaIsr: boolean | null; timbra: boolean | null } | null;
+    capturas: { id: number; importe: number; gravaIsr: boolean | null; timbra: boolean | null; origen: string; referencia: string | null }[];
+  }[];
   baseIsr: number;
   baseIssemym: number;
   isrCausado: number;

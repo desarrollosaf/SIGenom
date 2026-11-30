@@ -214,7 +214,7 @@ export class ApiService {
     return this.http.post<ImpactoMovimiento>(`${this.url}/periodos/${periodoId}/capturas/probar`, datos);
   }
 
-  marcarCaptura(id: number, marcas: { gravaIsr: boolean | null; timbra: boolean | null }): Observable<void> {
+  marcarCaptura(id: number, marcas: { gravaIsr: boolean | null; timbra: boolean | null; importe?: number }): Observable<void> {
     return this.http.patch<void>(`${this.url}/capturas/${id}`, marcas);
   }
 

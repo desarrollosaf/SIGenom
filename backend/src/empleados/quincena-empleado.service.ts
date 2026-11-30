@@ -94,7 +94,15 @@ export class QuincenaEmpleadoService {
     return {
       periodo: { id: periodo?.id ?? null, nombre: nombreQuincena(q.anio, q.quincena), estado: periodo?.estado ?? null },
       dias: resultado.dias,
-      lineas: resultado.lineas.map((l) => ({ ...l, origenes: origenes(l.conceptoId) })),
+      lineas: resultado.lineas.map((l) => ({
+        ...l,
+        origenes: origenes(l.conceptoId),
+        // Lo que se puede editar de la línea: su clave fija y cada captura de la quincena.
+        fija: fijos.find((f) => f.conceptoId === l.conceptoId) ?? null,
+        capturas: capturas
+          .filter((c) => c.conceptoId === l.conceptoId)
+          .map((c) => ({ id: c.id, importe: c.importe, gravaIsr: c.gravaIsr, timbra: c.timbra, origen: c.origen, referencia: c.referencia })),
+      })),
       baseIsr: resultado.baseIsr,
       baseIssemym: resultado.baseIssemym,
       isrCausado: resultado.isrCausado,
