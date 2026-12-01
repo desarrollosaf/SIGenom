@@ -60,6 +60,18 @@ export class FichaEmpleadoPagina {
     const tipo = this.ficha()?.tipoNomina;
     return (this.contexto.opciones()?.conceptos ?? []).filter((c) => c.tipoNomina === tipo && !c.calculado);
   });
+  /**
+   * Lo que irá en el XML contra lo que se deposita. Si una clave no se timbra, el SAT ve menos de lo
+   * que llega al banco: es lo que observó la auditoría.
+   */
+  protected readonly timbrado = computed(() => {
+    const q = this.quincena();
+    if (!q) return null;
+    const fuera = q.lineas.filter((l) => !l.timbra);
+    const signo = (l: { naturaleza: string; importe: number }) => (l.naturaleza === 'P' ? 1 : -1) * Number(l.importe);
+    const diferencia = Math.round(fuera.reduce((s, l) => s + signo(l), 0) * 100) / 100;
+    return { fuera, diferencia, xml: Math.round((Number(q.neto) - diferencia) * 100) / 100 };
+  });
   protected readonly deducciones = computed(() => this.conceptos().filter((c) => c.naturaleza === 'D'));
   protected readonly motivos = computed(() => this.contexto.opciones()?.motivos ?? []);
   protected readonly sueldoQuincenal = computed(() => {

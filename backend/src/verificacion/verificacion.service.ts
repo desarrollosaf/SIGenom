@@ -55,6 +55,23 @@ const REGLAS: Regla[] = [
             AND (r.neto < 0 OR (r.neto = 0 AND :tipo <> 'D')) ORDER BY r.neto`,
   },
   {
+    clave: 'timbrado_distinto',
+    titulo: 'Lo timbrado no cuadra con lo depositado',
+    descripcion:
+      'Tienen claves que no se timbran: el XML que va al SAT diría otro neto que el que llega al banco (lo que observó la auditoría). Ábrelos y, con el lápiz de la clave, márcala como "Se timbra".',
+    severidad: 'error',
+    legado: 'Observación de auditoría (CFDI contra dispersión)',
+    requiereCalculo: true,
+    sql: `SELECT r.empleado_id, r.nombre,
+                 'XML ' || to_char(r.neto - sum(CASE rc.naturaleza WHEN 'P' THEN rc.importe ELSE -rc.importe END), 'FM$999,999,990.00')
+                 || ' · depósito ' || to_char(r.neto, 'FM$999,999,990.00')
+                 || ' · no se timbra: ' || string_agg(lpad(rc.clave::text, 3, '0') || ' ' || to_char(rc.importe, 'FM$999,999,990.00'), ', ' ORDER BY rc.clave) detalle
+          FROM recibos r JOIN recibo_conceptos rc ON rc.recibo_id = r.id AND NOT rc.timbra AND rc.importe <> 0
+          WHERE r.calculo_id = :calculo
+          GROUP BY r.id, r.empleado_id, r.nombre, r.neto
+          ORDER BY r.nombre`,
+  },
+  {
     clave: 'sin_cuenta',
     titulo: 'Sin cuenta bancaria',
     descripcion: 'No se pueden dispersar; márcalos para pago con cheque o captura su cuenta.',

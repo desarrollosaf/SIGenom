@@ -93,6 +93,16 @@
             <a class="boton chico" routerLink="/captura">Capturar algo de esta quincena</a>
           </div>
           @for (o of q.observaciones; track o) {<p class="nota ambar chico" style="margin-bottom: 8px">{{ o }}</p>}
+          @if (timbrado(); as t) {
+            @if (t.fuera.length) {
+              <p class="nota rojo chico" style="margin-bottom: 8px"><span>
+                <strong>No cuadra con el timbrado.</strong> El XML diría {{ t.xml | moneda }} y se depositan {{ q.neto | moneda }}.
+                No se timbra: @for (l of t.fuera; track $index) { {{ l.clave.toString().padStart(3, '0') }} {{ l.descripcion }} {{ l.importe | moneda }}{{ $last ? '.' : ', ' }} }
+                @if (puede() && q.periodo.id) { Corrígelo con el lápiz de la clave (Se timbra → Sí).}
+                @else { Se corrige en la clave, en Catálogos o en esta quincena.}
+              </span></p>
+            }
+          }
           <div class="tabla-marco">
             <table class="tabla">
               <thead><tr><th class="min">Clave</th><th>Concepto</th><th>De dónde sale</th><th>Grava</th><th><span title="Cuenta para las cuotas del ISSEMyM (511, 512 y 549)">Cotiza</span></th><th>Timbra</th><th class="der">Percepción</th><th class="der">Deducción</th><th class="min"></th></tr></thead>
@@ -108,7 +118,7 @@
                     </td>
                     <td class="chico" [class.tenue]="!l.gravadoIsr">{{ l.naturaleza === 'D' ? '' : !l.gravadoIsr ? 'No' : l.gravadoIsr === l.importe ? 'Sí' : (l.gravadoIsr | moneda) }}</td>
                     <td class="chico" [class.tenue]="!l.factorIssemym">{{ l.naturaleza === 'D' ? '' : l.factorIssemym ? 'Sí' : 'No' }}</td>
-                    <td class="chico" [class.tenue]="!l.timbra">{{ l.timbra ? 'Sí' : 'No' }}</td>
+                    <td class="chico" [class.peligro-texto]="!l.timbra">{{ l.timbra ? 'Sí' : 'No' }}</td>
                     <td class="der cifra">{{ l.naturaleza === 'P' ? (l.importe | moneda) : '' }}</td>
                     <td class="der cifra negativo">{{ l.naturaleza === 'D' ? (l.importe | moneda) : '' }}</td>
                     <td>
@@ -122,6 +132,7 @@
               <tfoot>
                 <tr><td colspan="6">Totales</td><td class="der cifra">{{ q.totalPercepciones | moneda }}</td><td class="der cifra">{{ q.totalDeducciones | moneda }}</td><td></td></tr>
                 <tr><td colspan="6">Neto estimado</td><td class="der cifra" colspan="2" style="color: var(--acento); font-size: 1rem">{{ q.neto | moneda }}</td><td></td></tr>
+                <tr><td colspan="6" class="chico">Neto que irá en el XML (timbrado)</td><td class="der cifra chico" colspan="2" [class.peligro-texto]="timbrado()?.diferencia">{{ timbrado()?.xml | moneda }}@if (!timbrado()?.diferencia) { · cuadra}</td><td></td></tr>
               </tfoot>
             </table>
           </div>
