@@ -34,7 +34,7 @@
                   @for (p of periodos(); track p.id) {<option [ngValue]="p.id">Q{{ p.quincena.toString().padStart(2, '0') }}/{{ p.anio }} · {{ p.nombre }}</option>}
                 </select>
                 <select class="campo" [(ngModel)]="calculoId" aria-label="Cálculo">
-                  @for (c of calculos(); track c.id) {<option [ngValue]="c.id">{{ nombres[c.tipo] }}</option>}
+                  @for (c of calculos(); track c.id) {<option [ngValue]="c.id">{{ nombres[c.tipo] }}{{ c.tipo === 'legado' && c.error ? ' · pago extraordinario' : '' }}</option>}
                   @empty {<option [ngValue]="null">Sin cálculos</option>}
                 </select>
               }

@@ -126,11 +126,13 @@ export class EmpleadosService {
         include: [Motivo],
         order: [['fechaInicio', 'DESC'], ['id', 'DESC']],
       }),
+      // Lo pagado (nóminas, aguinaldo, prima y lo del sistema anterior), de lo más reciente hacia atrás.
       this.recibos.findAll({
         where: { empleadoId: id },
-        include: [{ model: Calculo, where: { estado: 'terminado' }, include: [Periodo] }],
-        order: [['id', 'DESC']],
-        limit: 24,
+        include: [{ model: Calculo, where: { estado: 'terminado', tipo: { [Op.ne]: 'prenomina' } }, include: [Periodo] }],
+        order: [[{ model: Calculo, as: 'calculo' }, { model: Periodo, as: 'periodo' }, 'anio', 'DESC'],
+          [{ model: Calculo, as: 'calculo' }, { model: Periodo, as: 'periodo' }, 'quincena', 'DESC'], ['id', 'DESC']],
+        limit: 150,
       }),
     ]);
 
@@ -169,6 +171,8 @@ export class EmpleadosService {
       recibos: recibos.map((r) => ({
         id: r.id,
         tipo: r.calculo.tipo,
+        // Pagos extraordinarios del sistema anterior (aguinaldo adelantado, finiquitos…).
+        extraordinario: r.calculo.tipo === 'legado' && !!r.calculo.error,
         anio: r.calculo.periodo.anio,
         quincena: r.calculo.periodo.quincena,
         totalPercepciones: r.totalPercepciones,

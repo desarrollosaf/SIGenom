@@ -320,13 +320,13 @@
               @for (r of f.recibos; track r.id) {
                 <tr class="clic" (click)="verRecibo(r.id)">
                   <td class="mono">Q{{ r.quincena.toString().padStart(2, '0') }}/{{ r.anio }}</td>
-                  <td>{{ nombresCalculo[r.tipo] }}</td>
+                  <td>{{ nombresCalculo[r.tipo] }}@if (r.extraordinario) {<span class="tenue"> · pago extraordinario</span>}</td>
                   <td class="der cifra">{{ r.totalPercepciones | moneda }}</td>
                   <td class="der cifra">{{ r.totalDeducciones | moneda }}</td>
                   <td class="der cifra principal">{{ r.neto | moneda }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="5" class="tenue">Todavía no tiene recibos calculados.</td></tr>
+                <tr><td colspan="5" class="tenue">Todavía no tiene recibos pagados.</td></tr>
               }
             </tbody>
           </table>

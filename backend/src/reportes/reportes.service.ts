@@ -63,15 +63,24 @@ export class ReportesService {
     return { titulo: def.titulo, subtitulo, columnas: def.columnas, filas, totales };
   }
 
-  /** Nóminas terminadas (y aguinaldo o prima, que también pagan) de un año o un mes. */
+  /**
+   * Lo pagado en un año o un mes: las nóminas terminadas de SIGenom (y aguinaldo o prima). En las
+   * quincenas que pagó el sistema anterior y SIGenom no calculó, sus recibos (cálculo legado); sus
+   * pagos extraordinarios siempre, porque SIGenom no los reproduce.
+   */
   private async calculosDe(tipoNomina: string, anio: number, mes?: number) {
     const filas = await this.db.query<{ id: number }>(
-      `SELECT DISTINCT ON (c.periodo_id, c.tipo) c.id
-       FROM calculos c JOIN periodos p ON p.id = c.periodo_id
-       WHERE p.tipo_nomina = :tipo AND p.anio = :anio AND c.estado = 'terminado'
-         AND c.tipo IN ('nomina', 'aguinaldo', 'prima_vacacional')
-         ${mes ? 'AND ceil(p.quincena / 2.0) = :mes' : ''}
-       ORDER BY c.periodo_id, c.tipo, c.id DESC`,
+      `WITH del_periodo AS (
+         SELECT c.* FROM calculos c JOIN periodos p ON p.id = c.periodo_id
+         WHERE p.tipo_nomina = :tipo AND p.anio = :anio AND c.estado = 'terminado'
+           ${mes ? 'AND ceil(p.quincena / 2.0) = :mes' : ''})
+       SELECT id FROM (
+         SELECT DISTINCT ON (periodo_id, tipo) id FROM del_periodo
+         WHERE tipo IN ('nomina', 'aguinaldo', 'prima_vacacional') ORDER BY periodo_id, tipo, id DESC) propios
+       UNION
+       SELECT id FROM del_periodo l
+       WHERE l.tipo = 'legado' AND (l.error IS NOT NULL
+         OR NOT EXISTS (SELECT 1 FROM del_periodo n WHERE n.periodo_id = l.periodo_id AND n.tipo = 'nomina'))`,
       { replacements: { tipo: tipoNomina, anio, mes: mes ?? null }, type: QueryTypes.SELECT },
     );
     return filas.map((f) => f.id);
@@ -84,7 +93,7 @@ export class ReportesService {
       { replacements: { id: calculoId }, type: QueryTypes.SELECT },
     );
     if (!fila) throw new NotFoundException('El cálculo no existe');
-    const tipo = { prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo', prima_vacacional: 'Prima vacacional' }[fila.tipo] ?? fila.tipo;
+    const tipo = { prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo', prima_vacacional: 'Prima vacacional', legado: 'Pagado (sistema anterior)' }[fila.tipo] ?? fila.tipo;
     return `${fila.nomina} · ${nombreQuincena(fila.anio, fila.quincena)} · ${tipo}`;
   }
 }

@@ -73,7 +73,7 @@ import { Icono } from '../../shared/icono/icono';
         <h2 class="titulo-chico">Historial</h2>
         <div class="tabla-marco">
           <table class="tabla">
-            <thead><tr><th>Quincena</th><th>Periodo</th><th>Pago</th><th>Estado</th><th>Cerró</th></tr></thead>
+            <thead><tr><th>Quincena</th><th>Periodo</th><th>Pago</th><th>Estado</th><th>Cerró</th><th class="min"></th></tr></thead>
             <tbody>
               @for (p of periodos(); track p.id) {
                 <tr>
@@ -81,10 +81,11 @@ import { Icono } from '../../shared/icono/icono';
                   <td class="chico">{{ p.fechaInicio | fecha }} – {{ p.fechaFin | fecha }}</td>
                   <td class="chico">{{ p.fechaPago | fecha }}</td>
                   <td><span class="insignia" [class.verde]="p.estado === 'cerrado'" [class.ambar]="p.estado === 'captura'" [class.azul]="p.estado === 'prenomina' || p.estado === 'nomina'">{{ estados[p.estado] }}</span></td>
-                  <td class="chico tenue">{{ p.cerradoPor ?? '' }} {{ p.cerradoEl ? (p.cerradoEl | fecha: true) : '' }}</td>
+                  <td class="chico tenue">{{ p.cerradoPor === 'HISTORIAL' ? 'Pagada por el sistema anterior' : (p.cerradoPor ?? '') }} {{ p.cerradoEl && p.cerradoPor !== 'HISTORIAL' ? (p.cerradoEl | fecha: true) : '' }}</td>
+                  <td class="min"><a class="boton chico" [routerLink]="['/reportes']" [queryParams]="{ periodo: p.id, reporte: 'nomina' }">Ver lo pagado</a></td>
                 </tr>
               } @empty {
-                <tr><td colspan="5"><div class="vacio"><p class="titulo-chico">Sin quincenas</p><p>Abre la primera para empezar.</p></div></td></tr>
+                <tr><td colspan="6"><div class="vacio"><p class="titulo-chico">Sin quincenas</p><p>Abre la primera para empezar.</p></div></td></tr>
               }
             </tbody>
           </table>

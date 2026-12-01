@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { ApiService, mensajeDeError } from '../../core/services/api.service';
 import { AvisosService } from '../../core/services/avisos.service';
 import { ContextoService } from '../../core/services/contexto.service';
@@ -26,6 +27,7 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 })
 export class Reportes {
   private readonly api = inject(ApiService);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly avisos = inject(AvisosService);
   protected readonly contexto = inject(ContextoService);
   private readonly moneda = new MonedaPipe();
@@ -53,13 +55,21 @@ export class Reportes {
   });
 
   constructor() {
-    this.api.reportes().subscribe((c) => this.catalogo.set(c));
+    // Desde el historial de quincenas llega ?periodo=…&reporte=…: abre ese reporte de esa quincena.
+    const pedido = this.ruta.snapshot.queryParamMap;
+    const periodoPedido = Number(pedido.get('periodo')) || null;
+    this.api.reportes().subscribe((c) => {
+      this.catalogo.set(c);
+      const r = c.find((x) => x.clave === pedido.get('reporte'));
+      if (r) this.elegir(r);
+    });
     effect(() => {
       const tipo = this.contexto.tipoNomina();
       this.api.periodos(tipo).subscribe((l) => {
         this.periodos.set(l);
         // La más reciente que ya tenga algo calculado; si ninguna, la más reciente.
-        this.periodoId = (l.find((p) => p.estado !== 'captura') ?? l[0])?.id ?? null;
+        this.periodoId = (periodoPedido && l.some((p) => p.id === periodoPedido) ? periodoPedido : null)
+          ?? (l.find((p) => p.estado !== 'captura') ?? l[0])?.id ?? null;
         if (this.periodoId) this.cargarCalculos();
       });
     });

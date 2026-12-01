@@ -168,6 +168,7 @@ export interface FichaEmpleado extends EmpleadoResumen {
   recibos: {
     id: number;
     tipo: TipoCalculo;
+    extraordinario?: boolean;
     anio: number;
     quincena: number;
     totalPercepciones: number;
