@@ -9,7 +9,9 @@ import type {
   Captura,
   AjustesExterno,
   DatosMasiva,
+  ConceptoAnual,
   DefinicionCatalogo,
+  RenglonAnual,
   DefinicionReporte,
   Diagnostico,
   EmpleadoResumen,
@@ -71,6 +73,14 @@ export class ApiService {
 
   opciones(tipoNomina?: string): Observable<Opciones> {
     return this.http.get<Opciones>(`${this.url}/catalogos/opciones`, { params: sinVacios({ tipoNomina }) });
+  }
+
+  anuales(): Observable<ConceptoAnual[]> {
+    return this.http.get<ConceptoAnual[]>(`${this.url}/catalogos/anuales`);
+  }
+
+  agregarAnual(clave: string, datos: { vigencia: string; valor?: number; renglones?: RenglonAnual[] }): Observable<unknown> {
+    return this.http.post(`${this.url}/catalogos/anuales/${clave}`, datos);
   }
 
   catalogos(): Observable<DefinicionCatalogo[]> {

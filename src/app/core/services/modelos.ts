@@ -596,3 +596,30 @@ export const NOMBRE_ESTADO_PERIODO: Record<EstadoPeriodo, string> = {
   nomina: 'Nómina calculada',
   cerrado: 'Cerrada',
 };
+
+/** Lo que cambia cada año (Catálogos): salario mínimo, UMA, tope ISSEMYM, ISR, subsidio y tabulador. */
+export interface RenglonAnual {
+  limite?: number;
+  cuota?: number;
+  porcentaje?: number;
+  desde?: number;
+  subsidio?: number;
+}
+export interface VersionAnual {
+  desde: string;
+  valor?: number;
+  renglones?: RenglonAnual[];
+  resumen?: string;
+}
+export interface ConceptoAnual {
+  clave: string;
+  titulo: string;
+  tipo: 'parametro' | 'isr' | 'subsidio' | 'tabulador';
+  unidad?: string;
+  quien: string;
+  uso: string;
+  hoy: string;
+  vigente: VersionAnual | null;
+  futuro: VersionAnual[];
+  historial: VersionAnual[];
+}

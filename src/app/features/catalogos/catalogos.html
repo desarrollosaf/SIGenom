@@ -7,6 +7,8 @@
         <p class="apagado">Lo que el cálculo necesita: tarifas, tabulador, claves y parámetros.</p>
       </div>
     </header>
+    <app-cambios-anuales />
+    <h2 class="titulo-medio" style="margin-bottom: 12px">Todos los catálogos</h2>
     <div class="rejilla">
       @for (d of definiciones(); track d.clave) {
         <a class="tarjeta con-relleno catalogo" [routerLink]="['/catalogos', d.clave]">

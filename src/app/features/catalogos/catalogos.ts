@@ -8,6 +8,7 @@ import type { CampoCatalogo, DefinicionCatalogo } from '../../core/services/mode
 import { Cajon } from '../../shared/cajon/cajon';
 import { FORMATO, MonedaPipe } from '../../shared/formato';
 import { Icono } from '../../shared/icono/icono';
+import { CambiosAnuales } from './cambios-anuales';
 import { ImportarTablaRang } from './importar-tabla-rang';
 import { TabuladorNiveles } from './tabulador-niveles';
 
@@ -18,7 +19,7 @@ import { TabuladorNiveles } from './tabulador-niveles';
  */
 @Component({
   selector: 'app-catalogos',
-  imports: [FormsModule, RouterLink, Icono, Cajon, ImportarTablaRang, TabuladorNiveles, ...FORMATO],
+  imports: [FormsModule, RouterLink, Icono, Cajon, CambiosAnuales, ImportarTablaRang, TabuladorNiveles, ...FORMATO],
   templateUrl: './catalogos.html',
   styleUrl: './catalogos.scss',
 })

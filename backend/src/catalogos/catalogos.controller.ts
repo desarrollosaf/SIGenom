@@ -19,6 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { PUEDEN_OPERAR, Usuario, type UsuarioActual } from '../common/usuario-actual';
+import { AnualesService, type Renglon } from './anuales.service';
 import { CatalogosService } from './catalogos.service';
 import { TablaRangService } from './tabla-rang.service';
 
@@ -28,6 +29,7 @@ export class CatalogosController {
   constructor(
     private readonly catalogos: CatalogosService,
     private readonly tablaRang: TablaRangService,
+    private readonly anuales: AnualesService,
   ) {}
 
   @Get()
@@ -38,6 +40,22 @@ export class CatalogosController {
   @Get('opciones')
   opciones(@Query('tipoNomina') tipoNomina?: string) {
     return this.catalogos.opciones(tipoNomina);
+  }
+
+  /** Lo que cambia cada año (salario mínimo, UMA, tope ISSEMYM, ISR, subsidio, tabulador), con su historial. */
+  @Get('anuales')
+  resumenAnuales() {
+    return this.anuales.resumen();
+  }
+
+  @Post('anuales/:clave')
+  @Roles(...PUEDEN_OPERAR)
+  agregarAnual(
+    @Param('clave') clave: string,
+    @Body() datos: { vigencia?: string; valor?: number; renglones?: Renglon[] },
+    @Usuario() usuario: UsuarioActual,
+  ) {
+    return this.anuales.agregar(clave, datos, usuario.usuario);
   }
 
   @Get(':clave')
