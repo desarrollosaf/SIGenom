@@ -8,6 +8,14 @@
  *   npm run importar:txt-legado -- /ruta/TXT_v2 --aplicar --solo-capturas
  *       (con --quincena N o --tipo P, solo esas.) Rehace las capturas del sistema anterior en las quincenas ABIERTAS (p. ej. al cargar otra
  *       tabla-rang). No toca empleados, quincenas cerradas, cálculos ni lo que se capturó a mano.
+ *   npm run importar:txt-legado -- /ruta/2026 --agregar [--aplicar]     # suma un año nuevo sin borrar nada
+ *       Para cargar otro año sobre una base que ya tiene empleados y quincenas. Agrega las quincenas de
+ *       los archivos (deben ser posteriores a las que ya hay), los empleados nuevos y los recibos pagados.
+ *       A quien sigue, le actualiza la ficha con su último recibo (puesto, nivel, rango, adscripción,
+ *       cuenta); quien ya no cobra queda de baja y quien vuelve a cobrar, reingresa. No toca cálculos,
+ *       quincenas existentes, capturas a mano ni empleados dados de alta en SIGenom.
+ *       Después conviene rehacer las capturas de las quincenas abiertas del año anterior con
+ *       --solo-capturas (cambian nivel y rango de quien tuvo promoción).
  *   npm run importar:txt-legado -- /ruta/TXT_v2 --aplicar --reemplazar  # borra empleados y nóminas antes
  *       Si ya hay cálculos hechos en SIGenom se niega, salvo que se agregue --borrar-calculos.
  *
@@ -163,11 +171,169 @@ async function insertar(qi, tabla, filas, transaction, returning) {
   return salida;
 }
 
+/** Un día antes (o después, con dias = 1) de una fecha AAAA-MM-DD. */
+function diaAntes(fecha, dias = -1) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * --agregar: revisa que los archivos sean de quincenas nuevas y clasifica a los empleados contra la
+ * base. Solo lee. Regresa null si no se puede agregar.
+ */
+async function planAgregar(db, { empleados, ordinarias, ultimaPorTipo }) {
+  const tipos = [...new Set(ordinarias.map((n) => n.tipo))];
+  if (!tipos.length) { console.error('\nNo hay quincenas ordinarias en los archivos.'); return null; }
+  const periodos = await db.query(
+    'SELECT tipo_nomina, anio, quincena, fecha_fin::text fin FROM periodos WHERE tipo_nomina IN (:tipos)',
+    { replacements: { tipos }, type: QueryTypes.SELECT });
+  const choques = ordinarias.filter((n) => periodos.some((p) => p.tipo_nomina === n.tipo && p.anio === n.q.anio && p.quincena === n.q.quincena));
+  if (choques.length) {
+    console.error(`\nEstas quincenas ya existen en SIGenom: ${choques.map((n) => `${n.tipo} ${n.q.anio} Q${n.q.quincena}`).join(', ')}.`);
+    console.error('--agregar solo suma quincenas nuevas; no se hizo nada.');
+    return null;
+  }
+  const primeraPorTipo = new Map();
+  for (const n of ordinarias) if (!primeraPorTipo.has(n.tipo)) primeraPorTipo.set(n.tipo, n);
+  for (const [tipo, n] of primeraPorTipo) {
+    const ultimaBase = periodos.filter((p) => p.tipo_nomina === tipo).map((p) => p.fin).sort().pop();
+    if (ultimaBase && n.fin <= ultimaBase) {
+      console.error(`\n${n.archivo} es anterior a la última quincena ${tipo} que ya tiene SIGenom (${ultimaBase}); no se hizo nada.`);
+      return null;
+    }
+  }
+  const enBase = await db.query(
+    `SELECT e.id, e.curp, e.tipo_nomina, e.estado, e.fecha_baja::text fecha_baja, e.nivel, e.rango, e.cuenta_bancaria, e.adscripcion_id, e.puesto_clave,
+            EXISTS (SELECT 1 FROM recibos r JOIN calculos c ON c.id = r.calculo_id WHERE c.tipo = 'legado' AND r.empleado_id = e.id) legado
+     FROM empleados e WHERE e.tipo_nomina IN (:tipos)`,
+    { replacements: { tipos }, type: QueryTypes.SELECT });
+  const porLlave = new Map(enBase.map((e) => [`${e.tipo_nomina}|${e.curp}`, e]));
+  const nuevos = [];
+  const reingresos = [];
+  let siguen = 0;
+  const cambios = { puesto: 0, rango: 0, adscripcion: 0, cuenta: 0 };
+  for (const [llave, e] of empleados) {
+    const b = porLlave.get(llave);
+    if (!b) { nuevos.push(e); continue; }
+    if (e.soloExtra) continue;
+    siguen++;
+    if (b.estado === 'baja') reingresos.push(e);
+    const r = e.ultimo;
+    if ((r.puesto || 'SIN-PUESTO') !== b.puesto_clave) cambios.puesto++;
+    if (r.rango !== b.rango) cambios.rango++;
+    if (r.adscripcion !== b.adscripcion_id) cambios.adscripcion++;
+    if (r.cuenta && r.cuenta !== b.cuenta_bancaria) cambios.cuenta++;
+  }
+  const dejan = enBase.filter((b) => b.estado !== 'baja' && b.legado && !empleados.has(`${b.tipo_nomina}|${b.curp}`));
+  const sinLegado = enBase.filter((b) => b.estado !== 'baja' && !b.legado && !empleados.has(`${b.tipo_nomina}|${b.curp}`));
+  const bajasEnArchivos = [...empleados.values()].filter((e) => !e.soloExtra && e.ultima !== ultimaPorTipo.get(e.ultimo.tipo)).length;
+
+  console.log('\n--agregar, contra lo que ya tiene SIGenom:');
+  for (const [tipo, n] of primeraPorTipo) {
+    const u = ultimaPorTipo.get(tipo);
+    console.log(`  ${tipo}: se agregan ${ordinarias.filter((x) => x.tipo === tipo).length} quincenas, de Q${n.q.quincena} ${n.q.anio} a Q${u.q.quincena} ${u.q.anio}`);
+  }
+  console.log(`  Siguen cobrando: ${siguen} (se actualiza su ficha: ${cambios.puesto} cambian de puesto, ${cambios.rango} de rango, ${cambios.adscripcion} de adscripción, ${cambios.cuenta} de cuenta)`);
+  console.log(`  Nuevos: ${nuevos.length}; reingresan: ${reingresos.length}; dejan de cobrar durante el año: ${bajasEnArchivos}`);
+  console.log(`  Activos en SIGenom que no aparecen en los archivos: ${dejan.length} (quedan de baja el día antes de la primera quincena nueva)`);
+  if (sinLegado.length) console.log(`  Dados de alta en SIGenom (no vienen del sistema anterior), no se tocan: ${sinLegado.length}`);
+  return { porLlave, primeraPorTipo, dejan };
+}
+
+/** --agregar: actualiza a quien sigue, inserta a los nuevos y registra altas, bajas y permisos. */
+async function agregarEmpleados({ sql, qi, transaction, plan, empleados, ordinarias, ultimaPorTipo, nivelDe, t }) {
+  const { porLlave, primeraPorTipo, dejan } = plan;
+  const idEmpleado = new Map();
+  const movimientos = [];
+  const nuevos = [];
+  const mov = (m) => movimientos.push({ motivo_clave: null, fecha_fin: null, registrado_por: 'LEGADO', cancelado: false, ...t, ...m });
+  const permisos = (id, e, desde) => {
+    const cobradas = new Set(e.quincenas);
+    for (const n of ordinarias.filter((x) => x.tipo === e.ultimo.tipo && x.inicio >= desde && x.fin <= e.ultima.fin)) {
+      if (!cobradas.has(n)) mov({ empleado_id: id, tipo: 'permiso', motivo_clave: 'P01', fecha_inicio: n.inicio, fecha_fin: n.fin, observaciones: `Sin pago en ${n.archivo}.` });
+    }
+  };
+
+  for (const [llave, e] of empleados) {
+    const r = e.ultimo;
+    const nombre = partirNombre(r.nombre);
+    const baja = e.soloExtra || e.ultima !== ultimaPorTipo.get(r.tipo) ? e.ultima.fin : null;
+    const datos = {
+      rfc: r.rfc, apellido_paterno: nombre.paterno.slice(0, 50), apellido_materno: nombre.materno?.slice(0, 50) ?? null,
+      nombres: nombre.nombres.slice(0, 60), adscripcion_id: r.adscripcion, puesto_clave: r.puesto || 'SIN-PUESTO',
+      nivel: nivelDe(r), rango: r.rango, numero_issemym: r.numeroIssemym, sci: e.sci, fecha_ingreso_gobierno: r.fechaAlta,
+    };
+    const b = porLlave.get(llave);
+    if (!b) {
+      nuevos.push({ llave, e, baja, fila: {
+        curp: r.curp, tipo_nomina: r.tipo, ...datos, sindicalizado: false, estado: baja ? 'baja' : 'activo',
+        fecha_alta: e.primera.inicio, fecha_baja: baja, banco: null, cuenta_bancaria: r.cuenta, pago_cheque: !r.cuenta, ...t,
+      } });
+      continue;
+    }
+    idEmpleado.set(llave, b.id);
+    // Solo cobró un pago extraordinario (finiquito, aguinaldo pendiente…): su ficha se queda como está.
+    if (e.soloExtra) continue;
+    const cuenta = r.cuenta ?? b.cuenta_bancaria;
+    await sql(
+      `UPDATE empleados SET rfc = :rfc, apellido_paterno = :apellido_paterno, apellido_materno = :apellido_materno, nombres = :nombres,
+         adscripcion_id = :adscripcion_id, puesto_clave = :puesto_clave, nivel = :nivel, rango = :rango,
+         numero_issemym = coalesce(:numero_issemym, numero_issemym), sci = :sci,
+         fecha_ingreso_gobierno = coalesce(:fecha_ingreso_gobierno, fecha_ingreso_gobierno),
+         banco = CASE WHEN cuenta_bancaria IS DISTINCT FROM :cuenta THEN NULL ELSE banco END,
+         cuenta_bancaria = :cuenta, pago_cheque = :cheque, estado = :estado, fecha_baja = :baja, updated_at = now()
+       WHERE id = :id`,
+      { ...datos, cuenta, cheque: !cuenta, estado: baja ? 'baja' : 'activo', baja, id: b.id },
+    );
+    const reingresa = b.estado === 'baja';
+    if (reingresa) {
+      // Mientras estuvo fuera no se le paga: sin esto, al quitarle la baja SIGenom le calcularía esas quincenas.
+      const desde = b.fecha_baja ? diaAntes(b.fecha_baja, 1) : null;
+      const hasta = diaAntes(e.primera.inicio);
+      if (desde && desde <= hasta) {
+        mov({ empleado_id: b.id, tipo: 'permiso', motivo_clave: 'P01', fecha_inicio: desde, fecha_fin: hasta, observaciones: `Fuera entre su baja (${b.fecha_baja}) y su reingreso.` });
+      }
+      mov({ empleado_id: b.id, tipo: 'alta', fecha_inicio: e.primera.inicio, observaciones: 'Reingreso: vuelve a cobrar en los TXT del sistema anterior.' });
+    }
+    permisos(b.id, e, reingresa ? e.primera.inicio : primeraPorTipo.get(r.tipo).inicio);
+    if (baja) mov({ empleado_id: b.id, tipo: 'baja', fecha_inicio: baja, observaciones: 'Último pago en los TXT del sistema anterior.' });
+  }
+
+  const creados = await insertar(qi, 'empleados', nuevos.map((x) => x.fila), transaction, ['id', 'curp', 'tipo_nomina']);
+  for (const c of creados) idEmpleado.set(`${c.tipo_nomina}|${c.curp}`, c.id);
+  await insertar(qi, 'datos_personales', nuevos.map(({ llave, e }) => ({
+    empleado_id: idEmpleado.get(llave),
+    observaciones: `Sistema anterior: distrito "${e.ultimo.distrito}", sindicato "${e.ultimo.sindicato}", alta ${e.ultimo.fechaAlta ?? '?'}.`,
+    ...t,
+  })), transaction);
+  for (const { llave, e, baja } of nuevos) {
+    const id = idEmpleado.get(llave);
+    mov({ empleado_id: id, tipo: 'alta', fecha_inicio: e.primera.inicio, observaciones: 'Primera quincena pagada en los TXT del sistema anterior.' });
+    permisos(id, e, e.primera.inicio);
+    if (baja) mov({ empleado_id: id, tipo: 'baja', fecha_inicio: baja, observaciones: 'Último pago en los TXT del sistema anterior.' });
+  }
+
+  for (const b of dejan) {
+    const fecha = diaAntes(primeraPorTipo.get(b.tipo_nomina).inicio);
+    await sql(`UPDATE empleados SET estado = 'baja', fecha_baja = :fecha, updated_at = now() WHERE id = :id`, { fecha, id: b.id });
+    mov({ empleado_id: b.id, tipo: 'baja', fecha_inicio: fecha, observaciones: 'No aparece en los TXT del sistema anterior del año siguiente.' });
+  }
+  await insertar(qi, 'movimientos_personal', movimientos, transaction);
+  console.log(`Empleados: ${creados.length} nuevos, ${idEmpleado.size - creados.length} actualizados, ${dejan.length} dados de baja; ${movimientos.length} movimientos.`);
+  return idEmpleado;
+}
+
 async function main() {
   const carpeta = process.argv[2];
   const aplicar = process.argv.includes('--aplicar');
   const reemplazar = process.argv.includes('--reemplazar');
   const soloCapturas = process.argv.includes('--solo-capturas');
+  const agregar = process.argv.includes('--agregar');
+  if (agregar && (reemplazar || soloCapturas)) {
+    console.error('--agregar no se combina con --reemplazar ni con --solo-capturas.');
+    process.exit(1);
+  }
   const it = process.argv.indexOf('--tipo');
   const soloTipo = it > 0 ? String(process.argv[it + 1] ?? '').toUpperCase() : null;
   if (it > 0 && (!soloCapturas || !/^[A-Z]$/.test(soloTipo))) {
@@ -255,10 +421,12 @@ async function main() {
         }
       }
     }
-    if (total > 0 && !reemplazar && !soloCapturas) {
-      console.log(`\nLa base ya tiene ${total} empleados. Usa --reemplazar para borrarlos (con sus quincenas y cálculos) antes de cargar.`);
+    if (total > 0 && !reemplazar && !soloCapturas && !agregar) {
+      console.log(`\nLa base ya tiene ${total} empleados. Para sumar otro año usa --agregar; --reemplazar los borra (con sus quincenas y cálculos) antes de cargar.`);
       if (aplicar) process.exit(1);
     }
+    const plan = agregar ? await planAgregar(db, { empleados, ordinarias, ultimaPorTipo }) : null;
+    if (agregar && !plan) process.exit(1);
     if (!aplicar) {
       console.log('\nNo se escribió nada. Repite con --aplicar para cargar.');
       return;
@@ -352,10 +520,14 @@ async function main() {
       const DEL_TABULADOR = { sueldo: 's', compensacion: 'c', gratificacion: 'g' };
       const delTabulador = conceptos.filter((c) => DEL_TABULADOR[c.calculado]);
 
-      const tope = Number((await db.query(
-        `SELECT valor FROM parametros WHERE clave = 'topeIssemym' AND vigencia <= '2025-12-31' ORDER BY vigencia DESC LIMIT 1`,
-        { type: QueryTypes.SELECT, transaction }))[0]?.valor ?? 0) * 100;
-      const topar = (base) => (tope > 0 ? Math.min(base, tope) : base);
+      // El tope de cada quincena es el vigente a su fecha (cambia cada año).
+      const topes = await db.query(
+        `SELECT vigencia::text vigencia, valor FROM parametros WHERE clave = 'topeIssemym' ORDER BY vigencia`,
+        { type: QueryTypes.SELECT, transaction });
+      const topar = (base, fecha) => {
+        const tope = Number(topes.filter((x) => x.vigencia <= fecha).pop()?.valor ?? 0) * 100;
+        return tope > 0 ? Math.min(base, tope) : base;
+      };
       /**
        * Capturas de un recibo: lo que SIGenom no calcula, más la diferencia entre lo pagado y lo que
        * SIGenom va a calcular (tabulador, cuotas ISSEMYM y SCI). Así el recibo sale igual, salvo el ISR.
@@ -382,7 +554,7 @@ async function main() {
         }
         const base = (retro) => topar(r.lineas
           .filter((l) => l.naturaleza === 'P' && l.clave > 100 === retro)
-          .reduce((s, l) => s + Math.round(l.importe * Number(concepto.get(`${r.tipo}|${l.clave}`).factor_issemym)), 0));
+          .reduce((s, l) => s + Math.round(l.importe * Number(concepto.get(`${r.tipo}|${l.clave}`).factor_issemym)), 0), n.fin);
         const [normal, retro] = [base(false), base(true)];
         for (const [clave, monto] of [[511, normal * 0.061], [512, normal * 0.04625], [611, retro * 0.061], [612, retro * 0.04625],
           [549, sci ? normal * 0.014 : 0], [649, sci ? retro * 0.014 : 0]]) {
@@ -418,10 +590,14 @@ async function main() {
       }
 
       // Nivel de cada empleado: el de su puesto en el último recibo.
+      let idEmpleado;
       const nivelEmpleado = new Map([...empleados].map(([llave, e]) => [llave, nivelDe(e.ultimo)]));
       const conNivel = [...nivelEmpleado.values()].filter((x) => x > 0).length;
       console.log(`Con nivel (del puesto): ${conNivel} de ${empleados.size} empleados (los demás quedan en nivel 0 y su sueldo se captura).`);
 
+      if (agregar) {
+        idEmpleado = await agregarEmpleados({ sql, qi, transaction, plan, empleados, ordinarias, ultimaPorTipo, nivelDe, t });
+      } else {
       // --- Empleados -----------------------------------------------------------------------------
       const filas = [...empleados.entries()].map(([, e]) => {
         const r = e.ultimo;
@@ -439,7 +615,7 @@ async function main() {
         };
       });
       const creados = await insertar(qi, 'empleados', filas, transaction, ['id', 'curp', 'tipo_nomina']);
-      const idEmpleado = new Map(creados.map((c) => [`${c.tipo_nomina}|${c.curp}`, c.id]));
+      idEmpleado = new Map(creados.map((c) => [`${c.tipo_nomina}|${c.curp}`, c.id]));
 
       await insertar(qi, 'datos_personales', [...empleados.entries()].map(([llave, e]) => ({
         empleado_id: idEmpleado.get(llave),
@@ -461,6 +637,7 @@ async function main() {
         if (baja) movimientos.push({ empleado_id: id, tipo: 'baja', fecha_inicio: baja, registrado_por: 'LEGADO', cancelado: false, observaciones: 'Último pago en los TXT del sistema anterior.', ...t });
       }
       await insertar(qi, 'movimientos_personal', movimientos.map((m) => ({ motivo_clave: null, fecha_fin: null, ...m })), transaction);
+      }
 
       // --- Quincenas, recibos pagados y capturas -------------------------------------------------
       const periodos = new Map();
@@ -528,7 +705,7 @@ async function main() {
       // Queda en la bitácora, como lo que se hace desde las pantallas.
       await db.query(
         `INSERT INTO bitacora (usuario, entidad, entidad_id, accion, despues, created_at) VALUES ('SCRIPT', 'periodo', NULL, 'importa_txt_legado', CAST(:despues AS jsonb), now())`,
-        { replacements: { despues: JSON.stringify({ modo: reemplazar ? 'reemplazar' : 'carga', empleados: empleados.size, quincenas: periodos.size, recibos: totalRecibos }) }, transaction },
+        { replacements: { despues: JSON.stringify({ modo: reemplazar ? 'reemplazar' : agregar ? 'agregar' : 'carga', empleados: empleados.size, quincenas: periodos.size, recibos: totalRecibos }) }, transaction },
       );
       console.log(`\nListo: ${empleados.size} empleados, ${periodos.size} quincenas abiertas, ${totalRecibos} recibos del sistema anterior y ${capturas} capturas.`);
     });
