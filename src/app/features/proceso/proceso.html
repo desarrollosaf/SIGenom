@@ -209,7 +209,7 @@
     <div class="cifras">
       <div class="cifra-bloque"><span class="antetitulo">Percepciones</span><span class="valor">{{ calculo.totalPercepciones | moneda }}</span></div>
       <div class="cifra-bloque"><span class="antetitulo">Deducciones</span><span class="valor">{{ calculo.totalDeducciones | moneda }}</span></div>
-      <div class="cifra-bloque"><span class="antetitulo">Neto a pagar</span><span class="valor" style="color: var(--acento)">{{ calculo.totalNeto | moneda }}</span></div>
+      <div class="cifra-bloque"><span class="antetitulo">Neto a pagar</span><span class="valor" style="color: var(--verde)">{{ calculo.totalNeto | moneda }}</span></div>
     </div>
     @if (observados().length) {
       <div class="tarjeta con-relleno observados">

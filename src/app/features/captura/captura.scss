@@ -23,9 +23,10 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 8px 8px 12px;
-  border: 1px solid var(--acento);
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--dorado);
   border-radius: var(--radio-chico);
-  background: var(--acento-suave);
+  background: var(--superficie-2);
 
   strong,
   span {
@@ -62,14 +63,19 @@
 
 .selector {
   display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--linea-fuerte);
-  border-radius: 999px;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-chico);
+  background: var(--fondo);
 
   button {
+    flex: 1 1 auto;
+    min-height: 36px;
     padding: 6px 14px;
     border: 0;
-    border-radius: 999px;
+    border-radius: 9px;
     background: none;
     color: var(--apagado);
     font: inherit;
@@ -81,10 +87,15 @@
       outline-offset: 1px;
     }
 
-    &.activo {
-      background: var(--acento-suave);
+    &:hover:not(.activo) {
       color: var(--acento);
-      font-weight: 600;
+    }
+
+    &.activo {
+      background: var(--superficie);
+      color: var(--tinta);
+      font-weight: 700;
+      box-shadow: 0 1px 3px rgb(69 69 69 / 14%);
     }
   }
 }

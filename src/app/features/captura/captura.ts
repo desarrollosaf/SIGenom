@@ -10,6 +10,7 @@ import { BuscarClave } from '../../shared/buscar-clave/buscar-clave';
 import { BuscarEmpleado } from '../../shared/buscar-empleado/buscar-empleado';
 import { Cajon } from '../../shared/cajon/cajon';
 import { FORMATO } from '../../shared/formato';
+import { CapturaArchivoPanel } from './captura-archivo';
 import { CapturaMasivaPanel } from './captura-masiva';
 import { MarcasClave } from '../../shared/marcas-clave/marcas-clave';
 import { Icono } from '../../shared/icono/icono';
@@ -20,7 +21,7 @@ import { Icono } from '../../shared/icono/icono';
  */
 @Component({
   selector: 'app-captura',
-  imports: [FormsModule, RouterLink, Icono, BuscarClave, BuscarEmpleado, Cajon, CapturaMasivaPanel, MarcasClave, ...FORMATO],
+  imports: [FormsModule, RouterLink, Icono, BuscarClave, BuscarEmpleado, Cajon, CapturaArchivoPanel, CapturaMasivaPanel, MarcasClave, ...FORMATO],
   templateUrl: './captura.html',
   styleUrl: './captura.scss',
 })
@@ -42,7 +43,9 @@ export class CapturaPagina {
   protected readonly filtro = signal('');
   protected readonly filtroOrigen = signal('');
   protected readonly guardando = signal(false);
-  protected readonly modo = signal<'una' | 'varias'>('una');
+  protected readonly modo = signal<'una' | 'varias' | 'archivo'>('una');
+  /** Los orígenes que puede traer un archivo (los del sistema no se eligen). */
+  protected readonly origenesDeArchivo = computed(() => this.origenes().filter((o) => !o.sistema && o.clave !== 'captura'));
   /** Cambió lo capturado (para que el asistente actualice sus totales). */
   readonly cambiada = output<void>();
   /** Captura a la que se le cambian las marcas. */

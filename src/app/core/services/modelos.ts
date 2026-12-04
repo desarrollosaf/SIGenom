@@ -623,3 +623,42 @@ export interface ConceptoAnual {
   futuro: VersionAnual[];
   historial: VersionAnual[];
 }
+
+/** A quién le sale negativo el XML por una percepción que no se timbra, y qué se propone. */
+export interface CasoTimbrado {
+  empleadoId: number;
+  nombre: string;
+  deposito: number;
+  xmlAntes: number;
+  xmlDespues: number;
+  resuelto: boolean;
+  noTimbrado: { clave: number; descripcion: string; importe: number }[];
+  movidos: { clave: number; descripcion: string; importe: number; clase: string }[];
+}
+
+export interface AnalisisTimbrado {
+  calculo: { id: number; tipo: string } | null;
+  simuladas: number[];
+  claves: { clave: number; descripcion: string; grava: boolean; timbra: boolean; recibos: number; total: number }[];
+  resumen: { recibos: number; conNoTimbrado: number; totalNoTimbrado: number; negativos: number; resueltos: number; sinSalida: number };
+  casos: CasoTimbrado[];
+}
+
+/** Resultado de revisar o cargar un archivo de movimientos (CSV o TXT). */
+export interface ArchivoCapturas {
+  aplicado: boolean;
+  resumen: { renglones: number; entran: number; avisos: number; repetidas: number; errores: number; personas: number; percepciones: number; deducciones: number };
+  filas: {
+    renglon: number;
+    texto: string;
+    estado: 'ok' | 'aviso' | 'repetida' | 'error';
+    mensaje: string;
+    empleadoId: number | null;
+    nombre: string;
+    curp: string | null;
+    clave: number | null;
+    concepto: string | null;
+    naturaleza: 'P' | 'D' | null;
+    importe: number | null;
+  }[];
+}

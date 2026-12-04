@@ -8,11 +8,13 @@ import type { Diagnostico } from '../../core/services/modelos';
 import { Cajon } from '../../shared/cajon/cajon';
 import { Icono } from '../../shared/icono/icono';
 import { AjusteNetoPanel } from './ajuste-neto';
+import { CorregirTimbrado } from './corregir-timbrado';
+import { SimuladorTimbrado } from './simulador-timbrado';
 
 /** Diagnósticos antes de pagar: 1DIAG-CA, 1Diag-ap, 1VERI-CA, 1VER-NOM y 1RE-E-CB en una sola vista. */
 @Component({
   selector: 'app-verificacion',
-  imports: [RouterLink, Icono, Cajon, AjusteNetoPanel],
+  imports: [RouterLink, Icono, Cajon, AjusteNetoPanel, CorregirTimbrado, SimuladorTimbrado],
   template: `
     <div [class.pagina]="!incrustado()">
       @if (!incrustado()) {
@@ -35,7 +37,7 @@ import { AjusteNetoPanel } from './ajuste-neto';
         <div class="cifras" style="margin-bottom: 16px">
           <div class="cifra-bloque"><span class="antetitulo">Errores</span><span class="valor" [class.negativo]="resumen().errores">{{ resumen().errores }}</span><p class="nota">Revisiones con casos que impiden pagar bien</p></div>
           <div class="cifra-bloque"><span class="antetitulo">Avisos</span><span class="valor" [style.color]="resumen().avisos ? 'var(--ambar)' : ''">{{ resumen().avisos }}</span><p class="nota">Conviene revisarlos</p></div>
-          <div class="cifra-bloque"><span class="antetitulo">Sin observaciones</span><span class="valor" style="color: var(--acento)">{{ resumen().limpias }}</span><p class="nota">de {{ lista().length }} revisiones</p></div>
+          <div class="cifra-bloque"><span class="antetitulo">Sin observaciones</span><span class="valor" style="color: var(--verde)">{{ resumen().limpias }}</span><p class="nota">de {{ lista().length }} revisiones</p></div>
         </div>
         @if (!calculoId()) {
           <p class="nota" style="margin-bottom: 16px"><app-icono nombre="info" [tamano]="16" />Algunas revisiones necesitan un cálculo: corre la prenómina para verlas todas.</p>
@@ -58,32 +60,39 @@ import { AjusteNetoPanel } from './ajuste-neto';
                 </span>
                 <span class="texto">
                   <strong>{{ d.titulo }}</strong>
-                  <small>{{ d.descripcion }} · <span class="mono">{{ d.legado }}</span></small>
+                  <small>{{ d.descripcion }}</small>
+                  <small class="origen mono">{{ d.legado }}</small>
                 </span>
                 <span class="cuenta mono">{{ d.total }}</span>
               </summary>
               @if (d.total) {
-                <table class="tabla">
-                  <tbody>
-                    @for (m of d.muestras; track $index) {
-                      <tr>
-                        <td>
-                          @if (m.empleadoId) {<a [routerLink]="['/empleados', m.empleadoId]">{{ m.nombre }}</a>}
-                          @else {<a routerLink="/catalogos/conceptos">{{ m.nombre }}</a>}
-                        </td>
-                        <td class="apagado">{{ m.detalle }}</td>
-                        @if (d.clave === 'neto_negativo' && m.empleadoId) {
-                          <td class="der min"><button type="button" class="boton chico primario" (click)="corrigiendo.set({ id: m.empleadoId, nombre: m.nombre })">{{ puedeCapturar() ? 'Corregir' : 'Ver' }}</button></td>
-                        }
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+                <ul class="casos">
+                  @for (m of d.muestras; track $index) {
+                    <li class="caso" [class.abre]="seCorrigeAqui(d.clave, m)" (click)="abrir(d.clave, m)">
+                      <div class="quien">
+                        @if (seCorrigeAqui(d.clave, m)) {<strong>{{ m.nombre }}</strong>}
+                        @else if (m.empleadoId) {<a [routerLink]="['/empleados', m.empleadoId]">{{ m.nombre }}</a>}
+                        @else {<a routerLink="/catalogos/conceptos">{{ m.nombre }}</a>}
+                        <div class="partes">
+                          @for (parte of partes(m.detalle); track $index) {<span [class.mal]="$first && d.severidad === 'error'">{{ parte }}</span>}
+                        </div>
+                      </div>
+                      @if (seCorrigeAqui(d.clave, m)) {
+                        <button type="button" class="boton chico corregir" (click)="$event.stopPropagation(); abrir(d.clave, m)">
+                          <app-icono nombre="editar" [tamano]="14" />{{ puedeCapturar() ? 'Corregir' : 'Ver' }}
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
                 @if (d.total > d.muestras.length) {<p class="tenue chico" style="padding: 8px 16px">y {{ d.total - d.muestras.length }} más…</p>}
               }
             </details>
           }
         </div>
+        @if (!incrustado()) {
+          @if (contexto.periodo(); as p) {<app-simulador-timbrado [periodoId]="p.id" />}
+        }
       }
     </div>
 
@@ -95,6 +104,16 @@ import { AjusteNetoPanel } from './ajuste-neto';
       }
       <ng-container pie>
         <button type="button" class="boton" (click)="corrigiendo.set(null)">Cerrar</button>
+        @if (pendientes()) {<button type="button" class="boton primario" [disabled]="calculando() || !puedeCalcular()" (click)="recalcular()">Volver a calcular la {{ nombreCalculo() }}</button>}
+      </ng-container>
+    </app-cajon>
+
+    <app-cajon [abierto]="!!timbrando()" [ancho]="true" titulo="Corregir timbrado" [antetitulo]="timbrando()?.nombre ?? ''" (cerrar)="timbrando.set(null)">
+      @if (timbrando(); as t) {
+        <app-corregir-timbrado [empleadoId]="t.id" [puede]="puedeCapturar()" (cambio)="pendientes.set(true)" />
+      }
+      <ng-container pie>
+        <button type="button" class="boton" (click)="timbrando.set(null)">Regresar a la lista</button>
         @if (pendientes()) {<button type="button" class="boton primario" [disabled]="calculando() || !puedeCalcular()" (click)="recalcular()">Volver a calcular la {{ nombreCalculo() }}</button>}
       </ng-container>
     </app-cajon>
@@ -130,8 +149,8 @@ import { AjusteNetoPanel } from './ajuste-neto';
       width: 28px;
       height: 28px;
       border-radius: 50%;
-      background: var(--acento-suave);
-      color: var(--acento);
+      background: var(--verde-suave);
+      color: var(--verde);
     }
     .error .marca {
       background: var(--rojo-suave);
@@ -163,16 +182,75 @@ import { AjusteNetoPanel } from './ajuste-neto';
     .aviso .cuenta {
       color: var(--ambar);
     }
-    .diag .tabla {
+    .texto .origen {
+      margin-top: 2px;
+      color: var(--tenue);
+      font-size: 0.6875rem;
+    }
+    .casos {
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--linea);
+      list-style: none;
+    }
+    .caso {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px 12px 56px;
+    }
+    .caso + .caso {
       border-top: 1px solid var(--linea);
     }
-    .diag a {
+    .caso.abre {
+      cursor: pointer;
+    }
+    .caso.abre:hover {
+      background: var(--superficie-2);
+    }
+    .quien {
+      min-width: 0;
+    }
+    .quien strong,
+    .quien a {
       color: var(--tinta);
-      font-weight: 500;
+      font-size: 0.9375rem;
+      font-weight: 600;
       text-decoration: none;
     }
-    .diag a:hover {
+    .quien a:hover {
       color: var(--acento);
+    }
+    .partes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .partes span {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--fondo-2);
+      color: var(--apagado);
+      font-size: 0.8125rem;
+    }
+    .partes .mal {
+      background: var(--rojo-suave);
+      color: var(--rojo);
+      font-weight: 500;
+    }
+    .corregir {
+      flex: none;
+      gap: 6px;
+      color: var(--acento);
+    }
+    @media (max-width: 640px) {
+      .caso {
+        align-items: flex-start;
+        flex-direction: column;
+        padding-left: 16px;
+      }
     }
   `,
 })
@@ -199,6 +277,19 @@ export class Verificacion {
   });
 
   protected readonly corrigiendo = signal<{ id: number; nombre: string } | null>(null);
+  /** Persona cuyo timbrado se corrige en el cajón, sin salir de la lista. */
+  protected readonly timbrando = signal<{ id: number; nombre: string; detalle: string } | null>(null);
+  protected esDeTimbrado = (clave: string) => clave === 'xml_negativo' || clave === 'timbrado_distinto';
+  /** Revisiones que se corrigen en un cajón, sin salir de la lista. */
+  protected seCorrigeAqui = (clave: string, m: { empleadoId: number | null }) => !!m.empleadoId && (this.esDeTimbrado(clave) || clave === 'neto_negativo');
+  /** El detalle viene en una sola línea separada por puntos medios: cada dato va en su etiqueta. */
+  protected partes = (detalle: string) => detalle.split(' · ').filter(Boolean);
+
+  protected abrir(clave: string, m: { empleadoId: number | null; nombre: string; detalle: string }): void {
+    if (!m.empleadoId || !this.seCorrigeAqui(clave, m)) return;
+    if (clave === 'neto_negativo') this.corrigiendo.set({ id: m.empleadoId, nombre: m.nombre });
+    else this.timbrando.set({ id: m.empleadoId, nombre: m.nombre, detalle: m.detalle });
+  }
   protected readonly pendientes = signal(false);
   protected readonly calculando = signal(false);
   protected readonly puedeCapturar = computed(() => !!this.auth.currentUser()?.capacidades.capturar && this.contexto.abierto());
@@ -227,6 +318,7 @@ export class Verificacion {
     if (!p || this.calculando()) return;
     this.calculando.set(true);
     this.corrigiendo.set(null);
+    this.timbrando.set(null);
     this.api.calcular(p.id, this.tipoCalculo()).subscribe({
       next: (c) => this.esperar(c.id),
       error: (e) => {

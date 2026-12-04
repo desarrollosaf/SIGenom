@@ -14,9 +14,9 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 12px;
-  background: var(--acento-suave);
-  color: var(--acento);
+  border-radius: 50%;
+  background: var(--oscuro);
+  color: var(--sobre-oscuro);
   font-size: 1.125rem;
   font-weight: 700;
 }
@@ -79,7 +79,7 @@
 
     &.alta,
     &.reingreso {
-      background: var(--acento);
+      background: var(--verde);
     }
 
     &.baja {

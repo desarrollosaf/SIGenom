@@ -36,7 +36,7 @@ import { Icono } from '../icono/icono';
         @for (lado of lados; track lado.clave) {
           <div>
             <p class="antetitulo">{{ lado.titulo }}</p>
-            <table class="tabla">
+            <table class="tabla sin-tarjetas">
               <tbody>
                 @for (c of porNaturaleza()[lado.clave]; track $index) {
                   <tr>
@@ -131,7 +131,7 @@ import { Icono } from '../icono/icono';
       font-size: 1.0625rem;
     }
     .neto .cifra {
-      color: var(--acento);
+      color: var(--verde);
       font-weight: 600;
     }
     .pie {

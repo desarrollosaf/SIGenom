@@ -1,11 +1,13 @@
 <aside class="lateral" [class.abierta]="menuAbierto()">
   <a class="marca" routerLink="/inicio">
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="8" fill="currentColor" /><path d="M9 21.5c1.4 1.3 3.6 2 6.2 2 3.9 0 6.3-1.7 6.3-4.4 0-2.4-1.7-3.6-5.4-4.3-2.5-.5-3.3-1-3.3-2 0-1 1-1.7 2.8-1.7 1.7 0 3.1.5 4.2 1.4" fill="none" stroke="var(--superficie)" stroke-width="2.4" stroke-linecap="round" /></svg>
+    <span class="lockup">
+      <img class="congreso" src="/assets/saf/congreso.svg" alt="Congreso del Estado de México" width="96" height="36" />
+      <span class="sep" aria-hidden="true"></span>
+      <img class="dep" src="/assets/saf/saf.svg" alt="Secretaría de Administración y Finanzas" width="86" height="15" />
     </span>
-    <span>
+    <span class="nombre">
       <strong>SIGenom</strong>
-      <small>Nómina · Poder Legislativo</small>
+      <small>Sistema de nómina</small>
     </span>
   </a>
 
@@ -96,6 +98,15 @@
     <router-outlet />
   </main>
 </div>
+
+<!-- En el teléfono: lo más usado a un toque, abajo, donde llega el pulgar. -->
+<nav class="barra-inferior" aria-label="Accesos rápidos">
+  <a routerLink="/inicio" routerLinkActive="activa"><app-icono nombre="inicio" [tamano]="20" /><span>Inicio</span></a>
+  <a routerLink="/empleados" routerLinkActive="activa"><app-icono nombre="personas" [tamano]="20" /><span>Empleados</span></a>
+  <a routerLink="/proceso" routerLinkActive="activa"><app-icono nombre="calculo" [tamano]="20" /><span>Proceso</span></a>
+  <a routerLink="/reportes" routerLinkActive="activa"><app-icono nombre="reportes" [tamano]="20" /><span>Reportes</span></a>
+  <button type="button" (click)="menuAbierto.set(true)" [class.activa]="menuAbierto()"><app-icono nombre="menu" [tamano]="20" /><span>Más</span></button>
+</nav>
 
 @if (inactividad.showWarning()) {
   <div class="inactividad" role="alert">

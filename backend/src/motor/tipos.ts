@@ -65,6 +65,11 @@ export interface ParametrosMotor {
   isrMinimo?: number;
   /** Cuota obligatoria del Sistema de Capitalización Individual (tasa). */
   tasaSci?: number;
+  /**
+   * 1: si por una percepción que no se timbra el XML saldría negativo, los descuentos cobrados de
+   * ese dinero también salen del XML (ver timbrado.ts). 0: no se toca y Verificación lo marca.
+   */
+  repartoTimbrado?: number;
   /** UMA diaria, para las partes exentas de aguinaldo (30 UMA) y prima vacacional (15 UMA). */
   umaDiaria: number;
 }

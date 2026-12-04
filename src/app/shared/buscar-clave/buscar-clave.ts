@@ -66,7 +66,7 @@ const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
     .opcion { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 0.875rem; cursor: pointer; }
     .opcion.activo { background: var(--fondo-2); }
     .opcion[aria-selected='true'] .nombre { font-weight: 600; }
-    .num { flex: none; min-width: 40px; padding: 1px 6px; border-radius: 6px; background: var(--acento-suave); color: var(--acento); font-family: var(--mono); font-size: 0.75rem; text-align: center; }
+    .num { flex: none; min-width: 40px; padding: 1px 6px; border-radius: 6px; background: var(--verde-suave); color: var(--verde); font-family: var(--mono); font-size: 0.75rem; text-align: center; }
     .num.d { background: var(--rojo-suave); color: var(--rojo); }
     .nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .vacia { padding: 12px 10px; color: var(--apagado); font-size: 0.875rem; }

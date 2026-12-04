@@ -49,7 +49,7 @@ import { Icono } from '../../shared/icono/icono';
           <div class="cifras">
             <div class="cifra-bloque"><span class="antetitulo">Percepciones</span><span class="valor">{{ r.totalPercepciones | moneda }}</span></div>
             <div class="cifra-bloque"><span class="antetitulo">Deducciones</span><span class="valor">{{ r.totalDeducciones | moneda }}</span></div>
-            <div class="cifra-bloque"><span class="antetitulo">Neto quincenal</span><span class="valor" style="color: var(--acento)">{{ r.neto | moneda }}</span><p class="nota">≈ {{ r.neto * 2 | moneda }} al mes</p></div>
+            <div class="cifra-bloque"><span class="antetitulo">Neto quincenal</span><span class="valor" style="color: var(--verde)">{{ r.neto | moneda }}</span><p class="nota">≈ {{ r.neto * 2 | moneda }} al mes</p></div>
           </div>
           <div class="tabla-marco" style="margin-top: 12px">
             <table class="tabla">

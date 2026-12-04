@@ -95,7 +95,7 @@ import { Icono } from '../../shared/icono/icono';
   `,
   styles: `
     .actual {
-      border-color: var(--acento);
+      border-left: 4px solid var(--dorado);
     }
   `,
 })

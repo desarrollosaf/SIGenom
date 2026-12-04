@@ -25,7 +25,7 @@
     }
 
     &:has(.hecho):not(:last-child)::after {
-      background: var(--acento);
+      background: var(--primario);
     }
   }
 }
@@ -70,12 +70,12 @@
   }
 
   &.hecho {
-    color: var(--acento);
+    color: var(--tinta);
 
     .circulo {
-      border-color: var(--acento);
-      background: var(--acento);
-      color: var(--sobre-acento);
+      border-color: var(--primario);
+      background: var(--primario);
+      color: var(--sobre-primario);
     }
   }
 
@@ -85,7 +85,7 @@
     .circulo {
       border-color: var(--acento);
       background: var(--superficie);
-      box-shadow: 0 0 0 5px var(--acento-suave);
+      box-shadow: 0 0 0 5px var(--guinda-tinte);
     }
   }
 }
@@ -296,7 +296,7 @@
 
 .navegacion {
   position: sticky;
-  bottom: 0;
+  bottom: var(--alto-inferior, 0px);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -314,7 +314,6 @@
   gap: 8px;
   padding: 40px 24px;
   text-align: center;
-  border-color: var(--acento);
 
   .sello {
     display: grid;
@@ -323,8 +322,8 @@
     height: 72px;
     margin-bottom: 6px;
     border-radius: 50%;
-    background: var(--acento);
-    color: var(--sobre-acento);
+    background: var(--verde);
+    color: #fff;
     animation: aparecer 0.35s ease;
   }
 }

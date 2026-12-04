@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import type {
   AjusteNeto,
   AjusteQuincena,
+  AnalisisTimbrado,
+  ArchivoCapturas,
   Calculo,
   Captura,
   AjustesExterno,
@@ -290,6 +292,21 @@ export class ApiService {
 
   diagnosticos(periodoId: number): Observable<{ calculoId: number | null; diagnosticos: Diagnostico[] }> {
     return this.http.get<{ calculoId: number | null; diagnosticos: Diagnostico[] }>(`${this.url}/periodos/${periodoId}/diagnosticos`);
+  }
+
+  /** Movimientos desde un CSV o TXT: primero se revisa (aplicar=false) y luego se carga. */
+  importarCapturas(periodoId: number, archivo: File, opciones: { aplicar: boolean; origen: string; clave?: number | null }): Observable<ArchivoCapturas> {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    datos.append('aplicar', String(opciones.aplicar));
+    datos.append('origen', opciones.origen);
+    if (opciones.clave) datos.append('clave', String(opciones.clave));
+    return this.http.post<ArchivoCapturas>(`${this.url}/periodos/${periodoId}/capturas/importar`, datos);
+  }
+
+  /** Lo timbrado contra lo depositado; con `claves`, simula que esas percepciones no se timbran. */
+  timbrado(periodoId: number, claves: number[] = []): Observable<AnalisisTimbrado> {
+    return this.http.get<AnalisisTimbrado>(`${this.url}/periodos/${periodoId}/timbrado`, { params: { claves: claves.join(',') } });
   }
 
   dispersion(calculoId: number): Observable<ResumenDispersion> {

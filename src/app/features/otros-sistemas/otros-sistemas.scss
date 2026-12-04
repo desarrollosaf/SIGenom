@@ -23,7 +23,8 @@
     box-shadow 0.15s ease;
 
   &:hover {
-    border-color: var(--linea-fuerte);
+    border-color: var(--dorado);
+    box-shadow: var(--sombra);
   }
 
   &:focus-visible {
@@ -32,8 +33,8 @@
   }
 
   &.activo {
-    border-color: var(--acento);
-    box-shadow: 0 0 0 3px var(--acento-suave);
+    border-color: var(--primario);
+    box-shadow: 0 0 0 1px var(--primario);
   }
 
   .texto strong,
@@ -353,7 +354,7 @@
 
 .seleccion {
   position: sticky;
-  bottom: 16px;
+  bottom: calc(16px + var(--alto-inferior, 0px));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

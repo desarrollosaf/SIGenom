@@ -38,7 +38,7 @@ import { Icono } from '../icono/icono';
   styles: `
     .pila {
       position: fixed;
-      inset: auto 20px 20px auto;
+      inset: auto 16px calc(16px + var(--alto-inferior, 0px)) auto;
       margin: 0;
       padding: 0;
       border: 0;

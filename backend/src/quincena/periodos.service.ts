@@ -190,6 +190,21 @@ export class PeriodosService {
       );
     }
 
+    // Un XML negativo lo rechaza el SAT: pasa cuando una percepción no se timbra y sus descuentos sí.
+    const [{ xml }] = await this.periodos.sequelize!.query<{ xml: number }>(
+      `SELECT count(*)::int xml FROM (
+         SELECT rc.recibo_id FROM recibo_conceptos rc JOIN recibos r ON r.id = rc.recibo_id
+         WHERE r.calculo_id = :calculo GROUP BY rc.recibo_id
+         HAVING bool_or(NOT rc.timbra)
+            AND sum(CASE WHEN rc.timbra THEN CASE rc.naturaleza WHEN 'P' THEN rc.importe ELSE -rc.importe END ELSE 0 END) < 0) x`,
+      { type: QueryTypes.SELECT, replacements: { calculo: nomina.id } },
+    );
+    if (xml > 0) {
+      throw new BadRequestException(
+        `Hay ${xml} ${xml === 1 ? 'recibo cuyo XML saldría negativo' : 'recibos cuyo XML saldría negativo'} porque tienen claves que no se timbran. Revísalos en Verificación ("El XML saldría negativo"), vuelve a calcular la nómina y cierra.`,
+      );
+    }
+
     await this.periodos.sequelize!.transaction(async (transaction) => {
       // Una quincena menos a cada descuento a plazo que sí se aplicó en esta nómina.
       const aplicados = (await this.recibos.findAll({

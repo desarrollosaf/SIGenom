@@ -4,10 +4,13 @@
   gap: 6px;
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.12s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 
   &:hover {
-    border-color: var(--acento);
+    border-color: var(--dorado);
+    box-shadow: var(--sombra);
   }
 
   p:last-child {

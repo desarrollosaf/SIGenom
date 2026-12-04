@@ -10,8 +10,8 @@
   flex-direction: column;
   justify-content: space-between;
   padding: clamp(28px, 5vw, 56px);
-  background: #0b2a22;
-  color: #e3f1ec;
+  background: #454545;
+  color: #ffffff;
   overflow: hidden;
 
   &::before {
@@ -19,8 +19,7 @@
     position: absolute;
     inset: 0;
     background:
-      repeating-linear-gradient(0deg, transparent 0 31px, rgb(255 255 255 / 4%) 31px 32px),
-      radial-gradient(80% 60% at 0% 100%, rgb(76 201 160 / 22%), transparent 70%);
+      repeating-linear-gradient(0deg, transparent 0 31px, rgb(255 255 255 / 4%) 31px 32px);
     pointer-events: none;
   }
 }
@@ -30,12 +29,25 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #4cc9a0;
+  color: #efc18b;
   font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 700;
 
   span {
     color: #fff;
+  }
+
+  .filete {
+    width: 4px;
+    height: 28px;
+    border-radius: 2px;
+    background: #efc18b;
+  }
+
+  small {
+    color: rgb(255 255 255 / 70%);
+    font-size: 0.8125rem;
+    font-weight: 400;
   }
 }
 
@@ -45,14 +57,14 @@
 
   h1 {
     font-size: clamp(1.75rem, 3.4vw, 2.625rem);
-    font-weight: 600;
-    letter-spacing: -0.035em;
-    line-height: 1.08;
+    font-weight: 700;
+    line-height: 1.15;
+    text-wrap: balance;
   }
 
   p {
     margin-top: 14px;
-    color: rgb(227 241 236 / 70%);
+    color: rgb(255 255 255 / 82%);
   }
 }
 
@@ -69,7 +81,7 @@
     align-items: center;
     gap: 7px;
     padding: 5px 10px 5px 6px;
-    border: 1px solid rgb(255 255 255 / 12%);
+    border: 1px solid rgb(255 255 255 / 22%);
     border-radius: 999px;
     font-size: 0.8125rem;
     animation: aparecer 0.4s ease both;
@@ -82,8 +94,8 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: rgb(76 201 160 / 20%);
-    color: #4cc9a0;
+    background: rgb(239 193 139 / 18%);
+    color: #efc18b;
     font-family: var(--mono);
     font-size: 0.6875rem;
   }
@@ -99,9 +111,9 @@
 .libro {
   position: relative;
   max-width: 420px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 10px;
-  background: rgb(255 255 255 / 3%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 4%);
   font-family: var(--mono);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -119,7 +131,7 @@
   }
 
   .cabeza {
-    color: rgb(227 241 236 / 50%);
+    color: rgb(255 255 255 / 70%);
     font-family: var(--sans);
     font-size: 0.6875rem;
     letter-spacing: 0.06em;
@@ -127,11 +139,11 @@
   }
 
   .d {
-    color: #f0a59d;
+    color: #ffb4ab;
   }
 
   .total {
-    color: #4cc9a0;
+    color: #efc18b;
     font-weight: 600;
   }
 }
@@ -139,13 +151,60 @@
 .lado {
   display: grid;
   place-items: center;
-  padding: 32px clamp(20px, 5vw, 56px);
+  padding: 32px clamp(16px, 5vw, 56px);
+  background:
+    linear-gradient(rgb(255 255 255 / 0%), var(--fondo) 62%),
+    radial-gradient(circle, color-mix(in srgb, var(--fondo) 70%, transparent), var(--fondo)),
+    url('/assets/saf/mural.jpg') 50% 0 / cover no-repeat,
+    var(--fondo);
+}
+
+.lockup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  img {
+    flex: none;
+    width: auto;
+  }
+
+  .congreso {
+    height: 48px;
+  }
+
+  .dep {
+    height: 20px;
+  }
+
+  .sep {
+    width: 1px;
+    height: 40px;
+    background: var(--contorno);
+  }
+}
+
+:host-context([data-tema='oscuro']) .lockup img {
+  filter: brightness(0) invert(1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :host-context(:root:not([data-tema='claro'])) .lockup img {
+    filter: brightness(0) invert(1);
+  }
 }
 
 .caja {
   display: grid;
   gap: 16px;
-  width: min(100%, 360px);
+  width: min(100%, 420px);
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-grande);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
 
   .sub {
     margin-top: -10px;
@@ -154,8 +213,8 @@
 }
 
 .campo.grande {
-  min-height: 44px;
-  font-size: 0.9375rem;
+  min-height: 48px;
+  font-size: 1rem;
 }
 
 .con-boton {
@@ -170,9 +229,10 @@
   position: absolute;
   top: 50%;
   right: 6px;
+  min-height: 36px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: var(--apagado);
   font: inherit;
@@ -181,7 +241,8 @@
   cursor: pointer;
 
   &:hover {
-    background: var(--fondo-2);
+    background: var(--fondo);
+    color: var(--acento);
   }
 }
 
@@ -199,16 +260,13 @@
     grid-template-columns: 1fr;
   }
 
+  // En el teléfono solo la entrada: el panel de presentación sobra.
   .panel {
-    min-height: auto;
-    padding-bottom: 32px;
+    display: none;
+  }
 
-    .libro {
-      display: none;
-    }
-
-    .centro {
-      margin-top: 32px;
-    }
+  .lado {
+    min-height: 100dvh;
+    padding-block: 32px;
   }
 }

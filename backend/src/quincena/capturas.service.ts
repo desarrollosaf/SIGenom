@@ -6,6 +6,7 @@ import { contiene, patron } from '../common/busqueda';
 import { Concepto } from '../database/models/catalogos.models';
 import { Captura } from '../database/models/nomina.models';
 import { Empleado } from '../database/models/personal.models';
+import { leerArchivoCapturas, llaveNombre, type RenglonArchivo } from './archivo-capturas';
 import { PeriodosService } from './periodos.service';
 
 /** De dónde puede venir un movimiento de la quincena. Cada uno era un "traspaso" en el sistema anterior. */
@@ -193,48 +194,154 @@ export class CapturasService {
   }
 
   /**
-   * Importa un CSV "curp,clave,importe[,referencia]". Lo que no se pueda aplicar se informa por
-   * renglón y no detiene a los demás; nada se guarda si el archivo no trae ningún renglón válido.
+   * Carga movimientos desde un archivo CSV o TXT. Cada renglón trae a la persona (CURP, RFC o nombre),
+   * el importe y la clave del concepto; si el archivo no trae clave, vale `opciones.clave` para todos.
+   * Con la clave se sabe si es percepción o deducción. Primero se revisa (`aplicar` false) y no guarda
+   * nada; al aplicar entran los renglones sin error. Lo que ya está capturado igual no se repite.
    */
-  async importar(periodoId: number, contenido: string, origen: Origen, usuario: string) {
+  async importar(
+    periodoId: number,
+    contenido: string,
+    origen: Origen,
+    usuario: string,
+    opciones: { aplicar?: boolean; clave?: number | null; referencia?: string | null } = {},
+  ) {
     const periodo = await this.periodos.abierto(periodoId);
     if (!ORIGENES[origen]) throw new BadRequestException('Origen no válido.');
+    const leidos = leerArchivoCapturas(contenido);
+    if (!leidos.length) throw new BadRequestException('El archivo está vacío.');
+    if (leidos.length > 20000) throw new BadRequestException('El archivo trae más de 20 mil renglones; divídelo.');
 
-    const [empleados, conceptos] = await Promise.all([
-      this.empleados.findAll({ where: { tipoNomina: periodo.tipoNomina }, attributes: ['id', 'curp', 'estado'] }),
+    const [empleados, conceptos, existentes] = await Promise.all([
+      this.empleados.findAll({
+        where: { tipoNomina: periodo.tipoNomina },
+        attributes: ['id', 'curp', 'rfc', 'estado', 'apellidoPaterno', 'apellidoMaterno', 'nombres'],
+      }),
       this.conceptos.findAll({ where: { tipoNomina: periodo.tipoNomina, activo: true } }),
+      this.capturas.findAll({ where: { periodoId }, attributes: ['empleadoId', 'conceptoId', 'importe'] }),
     ]);
-    const porCurp = new Map(empleados.map((e) => [e.curp, e]));
+    // Si hay homónimos o reingresos, gana quien no está de baja.
+    const activosPrimero = [...empleados].sort((a, b) => Number(a.estado === 'baja') - Number(b.estado === 'baja'));
+    const porCurp = new Map<string, Empleado>();
+    const porRfc = new Map<string, Empleado[]>();
+    const porNombre = new Map<string, Empleado[]>();
+    const agregar = (mapa: Map<string, Empleado[]>, llave: string, e: Empleado) => mapa.set(llave, [...(mapa.get(llave) ?? []), e]);
+    for (const e of activosPrimero) {
+      if (!porCurp.has(e.curp)) porCurp.set(e.curp, e);
+      if (e.rfc) agregar(porRfc, e.rfc.toUpperCase(), e);
+      agregar(porNombre, llaveNombre(e.nombreCompleto), e);
+    }
     const porClave = new Map(conceptos.map((c) => [c.clave, c]));
+    const yaCapturado = new Map<string, number[]>();
+    for (const c of existentes) {
+      const llave = `${c.empleadoId}:${c.conceptoId}`;
+      yaCapturado.set(llave, [...(yaCapturado.get(llave) ?? []), Number(c.importe)]);
+    }
 
-    const validas: { periodoId: number; empleadoId: number; conceptoId: number; importe: number; referencia: string | null; origen: string; registradoPor: string }[] = [];
-    const errores: { renglon: number; texto: string; error: string }[] = [];
+    /** Un solo candidato vigente, o uno solo en total. */
+    const unico = (candidatos: Empleado[] | undefined) => {
+      if (!candidatos?.length) return null;
+      const vigentes = candidatos.filter((e) => e.estado !== 'baja');
+      return vigentes.length === 1 ? vigentes[0] : candidatos.length === 1 ? candidatos[0] : 'varios';
+    };
+    const buscar = (r: RenglonArchivo): Empleado | string => {
+      if (r.curp) return porCurp.get(r.curp) ?? 'CURP no encontrada en esta nómina';
+      if (r.rfc) {
+        const e = unico(porRfc.get(r.rfc));
+        return e === 'varios' ? 'Hay varias personas con ese RFC; usa la CURP' : (e ?? 'RFC no encontrado en esta nómina');
+      }
+      if (!r.nombre) return 'No trae CURP, RFC ni nombre';
+      let e = unico(porNombre.get(llaveNombre(r.nombre)));
+      if (!e) {
+        // Nombre incompleto (sin segundo nombre o segundo apellido): vale si solo una persona lo contiene.
+        const palabras = llaveNombre(r.nombre).split(' ');
+        if (palabras.length >= 3) {
+          const contienen = activosPrimero.filter((x) => {
+            const suyas = new Set(llaveNombre(x.nombreCompleto).split(' '));
+            return palabras.every((p) => suyas.has(p));
+          });
+          e = unico(contienen);
+        }
+      }
+      return e === 'varios' ? 'Hay varias personas con ese nombre; usa la CURP' : (e ?? 'Nombre no encontrado en esta nómina');
+    };
 
-    contenido.split(/\r?\n/).forEach((linea, i) => {
-      const texto = linea.trim();
-      if (!texto) return;
-      const [curp, clave, importe, referencia] = texto.split(/[,;\t]/).map((c) => c.trim().replace(/^"|"$/g, ''));
-      if (i === 0 && !/^\d/.test(clave ?? '')) return; // encabezado
-      const empleado = porCurp.get((curp ?? '').toUpperCase());
-      const concepto = porClave.get(Number(clave));
-      const monto = Number(String(importe ?? '').replace(/[$\s,]/g, ''));
-      const error = !empleado
-        ? 'CURP no encontrada en esta nómina'
-        : !concepto
-          ? 'Clave no existe en esta nómina'
-          : concepto.calculado
-            ? 'Esa clave la calcula el sistema'
-            : !Number.isFinite(monto) || monto === 0
-              ? 'Importe no válido'
-              : null;
-      if (error) errores.push({ renglon: i + 1, texto, error });
-      else validas.push({ periodoId, empleadoId: empleado!.id, conceptoId: concepto!.id, importe: Math.round(monto * 100) / 100, referencia: referencia || null, origen, registradoPor: usuario });
+    type Estado = 'ok' | 'aviso' | 'repetida' | 'error';
+    const enArchivo = new Set<string>();
+    const filas = leidos.map((r) => {
+      const empleado = buscar(r);
+      const clave = r.clave ?? opciones.clave ?? null;
+      const concepto = clave ? porClave.get(clave) : undefined;
+      let estado: Estado = 'ok';
+      let mensaje = '';
+      const marcar = (e: Estado, m: string) => {
+        if (estado === 'ok' || e === 'error') [estado, mensaje] = [e, m];
+      };
+      if (typeof empleado === 'string') marcar('error', empleado);
+      else if (!clave) marcar('error', 'No trae la clave del concepto; elige una para todo el archivo');
+      else if (!concepto) marcar('error', `La clave ${clave} no existe en esta nómina`);
+      else if (concepto.calculado) marcar('error', `${concepto.descripcion} la calcula el sistema`);
+      else if (r.importe === null || r.importe === 0) marcar('error', 'No trae un importe válido');
+      else {
+        const llave = `${empleado.id}:${concepto.id}`;
+        const previos = yaCapturado.get(llave) ?? [];
+        if (previos.includes(r.importe)) marcar('repetida', 'Ya está capturado igual en esta quincena; no se repite');
+        else if (enArchivo.has(`${llave}:${r.importe}`)) marcar('repetida', 'Viene dos veces en el archivo; entra una sola');
+        else if (previos.length) marcar('aviso', `Ya tiene ${previos.length === 1 ? 'otra captura' : 'otras capturas'} de esa clave; esta se suma`);
+        else if (r.importe < 0) marcar('aviso', 'Importe negativo: resta de lo que tenga de esa clave');
+        else if (empleado.estado === 'baja') marcar('aviso', 'Está de baja');
+        enArchivo.add(`${llave}:${r.importe}`);
+      }
+      const persona = typeof empleado === 'string' ? null : empleado;
+      return {
+        renglon: r.renglon,
+        texto: r.texto,
+        estado: estado as Estado,
+        mensaje,
+        empleadoId: persona?.id ?? null,
+        nombre: persona?.nombreCompleto ?? r.nombre ?? r.curp ?? r.rfc ?? '',
+        curp: persona?.curp ?? r.curp,
+        conceptoId: concepto?.id ?? null,
+        clave,
+        concepto: concepto?.descripcion ?? null,
+        naturaleza: concepto?.naturaleza ?? null,
+        importe: r.importe,
+      };
     });
 
-    if (validas.length) {
-      await this.capturas.bulkCreate(validas);
-      await this.bitacora.registrar({ usuario, entidad: 'periodo', entidadId: periodoId, accion: `importa_${origen}`, despues: { renglones: validas.length, errores: errores.length } });
+    const entran = filas.filter((f) => f.estado === 'ok' || f.estado === 'aviso');
+    const suma = (naturaleza: 'P' | 'D') => Math.round(entran.filter((f) => f.naturaleza === naturaleza).reduce((s, f) => s + f.importe! * 100, 0)) / 100;
+    const resumen = {
+      renglones: filas.length,
+      entran: entran.length,
+      avisos: filas.filter((f) => f.estado === 'aviso').length,
+      repetidas: filas.filter((f) => f.estado === 'repetida').length,
+      errores: filas.filter((f) => f.estado === 'error').length,
+      personas: new Set(entran.map((f) => f.empleadoId)).size,
+      percepciones: suma('P'),
+      deducciones: suma('D'),
+    };
+
+    const aplicar = !!opciones.aplicar && entran.length > 0;
+    if (aplicar) {
+      const referencia = opciones.referencia?.trim().slice(0, 80) || null;
+      await this.capturas.bulkCreate(
+        entran.map((f) => ({ periodoId, empleadoId: f.empleadoId!, conceptoId: f.conceptoId!, importe: f.importe!, referencia, origen, registradoPor: usuario })),
+      );
+      await this.bitacora.registrar({
+        usuario,
+        entidad: 'periodo',
+        entidadId: periodoId,
+        accion: `importa_${origen}`,
+        despues: { archivo: referencia, ...resumen },
+      });
     }
-    return { importadas: validas.length, errores };
+    // Primero lo que hay que atender; la pantalla no necesita los 20 mil renglones.
+    const orden: Record<Estado, number> = { error: 0, repetida: 1, aviso: 2, ok: 3 };
+    return {
+      aplicado: aplicar,
+      resumen,
+      filas: [...filas].sort((a, b) => orden[a.estado] - orden[b.estado] || a.renglon - b.renglon).slice(0, 500),
+    };
   }
 }

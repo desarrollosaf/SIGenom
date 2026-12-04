@@ -62,7 +62,7 @@ const SIN_NIVEL = 0;
     </p>
 
     <div class="tabla-marco">
-      <table class="tabla">
+      <table class="tabla sin-tarjetas">
         <thead>
           <tr>
             <th class="nivel">Nivel</th>

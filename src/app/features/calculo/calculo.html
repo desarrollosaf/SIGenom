@@ -69,7 +69,7 @@
             <div class="cifra-bloque"><span class="antetitulo">Recibos</span><span class="valor">{{ c.totalEmpleados | numero }}</span></div>
             <div class="cifra-bloque"><span class="antetitulo">Percepciones</span><span class="valor">{{ c.totalPercepciones | moneda }}</span></div>
             <div class="cifra-bloque"><span class="antetitulo">Deducciones</span><span class="valor">{{ c.totalDeducciones | moneda }}</span></div>
-            <div class="cifra-bloque"><span class="antetitulo">Neto</span><span class="valor" style="color: var(--acento)">{{ c.totalNeto | moneda }}</span></div>
+            <div class="cifra-bloque"><span class="antetitulo">Neto</span><span class="valor" style="color: var(--verde)">{{ c.totalNeto | moneda }}</span></div>
           </div>
 
           @if (c.estado === 'reemplazado') {

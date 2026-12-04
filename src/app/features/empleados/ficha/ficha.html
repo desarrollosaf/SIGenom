@@ -100,6 +100,10 @@
                 No se timbra: @for (l of t.fuera; track $index) { {{ l.clave.toString().padStart(3, '0') }} {{ l.descripcion }} {{ l.importe | moneda }}{{ $last ? '.' : ', ' }} }
                 @if (puede() && q.periodo.id) { Corrígelo con el lápiz de la clave (Se timbra → Sí).}
                 @else { Se corrige en la clave, en Catálogos o en esta quincena.}
+                @if (t.xml < 0) {
+                  <strong>El XML sale negativo y el SAT lo rechazaría:</strong> sus descuentos se calcularon sobre todo lo que cobra, pero en el XML falta lo que no se timbra.
+                  En Verificación está la propuesta para esta persona.
+                }
               </span></p>
             }
           }
@@ -131,7 +135,7 @@
               </tbody>
               <tfoot>
                 <tr><td colspan="6">Totales</td><td class="der cifra">{{ q.totalPercepciones | moneda }}</td><td class="der cifra">{{ q.totalDeducciones | moneda }}</td><td></td></tr>
-                <tr><td colspan="6">Neto estimado</td><td class="der cifra" colspan="2" style="color: var(--acento); font-size: 1rem">{{ q.neto | moneda }}</td><td></td></tr>
+                <tr><td colspan="6">Neto estimado</td><td class="der cifra" colspan="2" style="color: var(--verde); font-size: 1rem">{{ q.neto | moneda }}</td><td></td></tr>
                 <tr><td colspan="6" class="chico">Neto que irá en el XML (timbrado)</td><td class="der cifra chico" colspan="2" [class.peligro-texto]="timbrado()?.diferencia">{{ timbrado()?.xml | moneda }}@if (!timbrado()?.diferencia) { · cuadra}</td><td></td></tr>
               </tfoot>
             </table>

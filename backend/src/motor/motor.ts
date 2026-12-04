@@ -1,5 +1,6 @@
 import { aCentavos, aPesos, porTasa } from './centavos';
 import { aCincoCentavos, isrDeTarifa, isrMensual, subsidioDeTabla } from './isr';
+import { claseDeduccion, partidasLegales, repartirTimbrado } from './timbrado';
 import type {
   ConceptoCalculado,
   ConceptoMotor,
@@ -176,6 +177,40 @@ export function calcularRecibo(
       centavos = porTasa(Math.max(0, percepciones - deducciones), descuento.porcentaje / 100);
     }
     agregar(concepto, centavos);
+  }
+
+  // --- Reparto de lo no timbrado -----------------------------------------------------------------
+  // Si una percepción no se timbra y con eso el XML saldría negativo, los descuentos que se cobraron
+  // de ese dinero salen del XML con él. El depósito no cambia.
+  if (p.repartoTimbrado && lineas.some((l) => l.concepto.naturaleza === 'P' && !l.timbra && l.centavos !== 0)) {
+    const legales = partidasLegales(tablas.conceptos.values());
+    const reparto = repartirTimbrado(
+      lineas.map((l) => ({
+        conceptoId: l.concepto.id,
+        clave: l.concepto.clave,
+        descripcion: l.concepto.descripcion,
+        naturaleza: l.concepto.naturaleza,
+        centavos: l.centavos,
+        timbra: l.timbra,
+        clase: l.concepto.naturaleza === 'D' ? claseDeduccion(l.concepto, legales) : undefined,
+      })),
+    );
+    for (const m of reparto.movidos) {
+      const origen = lineas.find((l) => l.concepto.id === m.conceptoId && l.timbra);
+      if (!origen) continue;
+      origen.centavos -= m.centavos;
+      const destino = lineas.find((l) => l.concepto.id === m.conceptoId && !l.timbra);
+      if (destino) destino.centavos += m.centavos;
+      else lineas.push({ concepto: origen.concepto, centavos: m.centavos, gravadoCentavos: 0, timbra: false });
+    }
+    if (reparto.movidos.length) {
+      observaciones.push(
+        `Para que el XML no saliera negativo, salieron del timbrado: ${reparto.movidos
+          .map((m) => `${String(m.clave).padStart(3, '0')} $${aPesos(m.centavos).toFixed(2)}`)
+          .join(', ')}.`,
+      );
+    }
+    if (!reparto.resuelto) observaciones.push('El XML sale negativo: lo que se timbra no alcanza ni para el ISR y las cuotas.');
   }
 
   const totalPercepciones = sumar(lineas, 'P');

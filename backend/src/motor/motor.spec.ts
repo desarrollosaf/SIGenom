@@ -3,6 +3,7 @@ import { buscarImporte } from '../quincena/ajuste-neto.service';
 import { calcularRecibo, diasPagables } from './motor';
 import { isrDeTarifa, subsidioDeTabla } from './isr';
 import { fechasDeQuincena, quincenaDeFecha } from './periodos';
+import { type ClaseDeduccion, type LineaTimbrado, repartirTimbrado } from './timbrado';
 import type { ConceptoMotor, TablasMotor } from './tipos';
 
 const concepto = (
@@ -264,6 +265,65 @@ describe('marcas por movimiento', () => {
     expect(calcularRecibo({ ...base, fijos: [{ conceptoId: 5, importe: 100, gravaIsr: true }], capturas: [] }, tablas).baseIsr).toBe(6100);
     const r = calcularRecibo({ ...base, capturas: [{ conceptoId: 70, importe: 500, timbra: false }, { conceptoId: 70, importe: -200 }] }, tablas);
     expect(r.lineas.filter((l) => l.conceptoId === 70).map((l) => [l.importe, l.timbra])).toEqual([[300, false]]);
+  });
+});
+
+describe('reparto de lo no timbrado', () => {
+  // El ejemplo de la hoja de cálculo: 001 8,000 + 011 3,000 timbrados, 045 12,000 sin timbrar,
+  // 2,350 de ISR y cuotas, y pensión alimenticia de 45 % del neto (9,292.50).
+  const linea = (clave: number, naturaleza: 'P' | 'D', pesos: number, timbra = true, clase?: ClaseDeduccion): LineaTimbrado => ({
+    conceptoId: clave, clave, descripcion: `C${clave}`, naturaleza, centavos: Math.round(pesos * 100), timbra, clase,
+  });
+  const hoja = (pension: number, extra: LineaTimbrado[] = []) => [
+    linea(1, 'P', 8000), linea(11, 'P', 3000), linea(45, 'P', 12000, false),
+    linea(501, 'D', 1000, true, 'legal'), linea(511, 'D', 1350, true, 'legal'), linea(502, 'D', pension, true, 'pension'), ...extra,
+  ];
+
+  it('la pensión sale del XML en la proporción de lo no timbrado y el depósito no cambia', () => {
+    const r = repartirTimbrado(hoja(9292.5));
+    expect([r.deposito, r.xmlAntes, r.xmlDespues, r.resuelto]).toEqual([1135750, -64250, 475750, true]);
+    expect(r.movidos.map((m) => [m.clave, m.centavos])).toEqual([[502, 540000]]);
+  });
+  it('si el XML no sale negativo, no mueve nada', () => {
+    const r = repartirTimbrado([linea(1, 'P', 8000), linea(34, 'P', 600, false), linea(501, 'D', 1000, true, 'legal'), linea(526, 'D', 500, true, 'tercero')]);
+    expect([r.xmlAntes, r.xmlDespues, r.movidos.length]).toEqual([650000, 650000, 0]);
+  });
+  it('sin pensión mueve préstamos, solo lo necesario, y nunca ISR ni cuotas', () => {
+    const lineas = [
+      linea(1, 'P', 3000), linea(34, 'P', 1500, false), linea(501, 'D', 400, true, 'legal'),
+      linea(526, 'D', 1000, true, 'tercero'), linea(559, 'D', 1200, true, 'tercero'), linea(554, 'D', 900, true, 'reduccion'),
+    ];
+    const r = repartirTimbrado(lineas);
+    expect([r.xmlAntes, r.xmlDespues, r.resuelto]).toEqual([-50000, 70000, true]);
+    expect(r.movidos.map((m) => [m.clave, m.centavos])).toEqual([[559, 120000]]);
+  });
+  it('no saca más descuentos que lo no timbrado; si no alcanza, lo dice', () => {
+    const r = repartirTimbrado([linea(1, 'P', 1000), linea(34, 'P', 200, false), linea(501, 'D', 1100, true, 'legal'), linea(526, 'D', 500, true, 'tercero')]);
+    expect(r.movidos.map((m) => [m.clave, m.centavos])).toEqual([[526, 20000]]);
+    expect([r.xmlDespues, r.resuelto]).toEqual([-40000, false]);
+  });
+
+  const terceros = concepto(70, 'D', { partida: '210004003600' });
+  const conReparto: TablasMotor = {
+    ...tablas,
+    parametros: { ...tablas.parametros, repartoTimbrado: 1 },
+    conceptos: new Map([...tablas.conceptos.values()].map((c) => [c.id, c.id === 70 ? terceros : c])),
+  };
+  const empleado = {
+    empleadoId: 1, sueldoMensual: 4000, compensacionMensual: 0, dias: 15, fijos: [],
+    capturas: [{ conceptoId: 5, importe: 1500, timbra: false }, { conceptoId: 70, importe: 2200 }],
+    descuentosPlazo: [],
+  };
+  it('el motor lo aplica solo con el parámetro encendido, sin cambiar el neto', () => {
+    const sin = calcularRecibo(empleado, tablas);
+    const con = calcularRecibo(empleado, conReparto);
+    expect(con.neto).toBe(sin.neto);
+    expect(sin.lineas.filter((l) => l.conceptoId === 70).map((l) => [l.importe, l.timbra])).toEqual([[2200, true]]);
+    const xml = (r: typeof con) => Math.round(r.lineas.filter((l) => l.timbra).reduce((s, l) => s + (l.naturaleza === 'P' ? 1 : -1) * l.importe * 100, 0));
+    expect(xml(sin)).toBeLessThan(0);
+    expect(xml(con)).toBeGreaterThanOrEqual(0);
+    expect(con.lineas.filter((l) => l.conceptoId === 70).some((l) => !l.timbra)).toBe(true);
+    expect(con.observaciones.join(' ')).toContain('salieron del timbrado');
   });
 });
 

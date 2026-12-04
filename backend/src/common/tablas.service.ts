@@ -32,6 +32,7 @@ export const PARAMETROS: Record<keyof Required<ParametrosMotor>, [string, string
   redondeoIsr: ['1', 'Redondeo del ISR en centavos: 5 o 1.'],
   isrMinimo: ['0', 'ISR mínimo cuando el subsidio lo deja en cero.'],
   tasaSci: ['0.014', 'Cuota obligatoria del Sistema de Capitalización Individual (tasa).'],
+  repartoTimbrado: ['0', 'Si el XML saldría negativo por una percepción que no se timbra, sacar del XML los descuentos cobrados de ese dinero: 1 sí, 0 no.'],
 };
 
 /** Carga, una sola vez por cálculo, todo lo que el motor necesita para un tipo de nómina. */

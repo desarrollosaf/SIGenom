@@ -30,9 +30,14 @@ import { Icono } from '../../shared/icono/icono';
       align-items: center;
       justify-content: space-between;
       gap: 12px 24px;
-      border-color: var(--acento);
-      background: var(--acento-suave);
+      border-color: var(--oscuro);
+      background: var(--oscuro);
+      color: var(--sobre-oscuro);
     }
+    .siguiente .antetitulo { color: var(--dorado-claro); }
+    .siguiente .apagado, .siguiente .tenue, .siguiente p { color: rgb(255 255 255 / 82%); }
+    .siguiente .boton { border-color: #fff; background: #fff; color: #454545; }
+    .siguiente .boton:hover:not(:disabled) { border-color: var(--dorado-claro); background: var(--dorado-claro); color: #454545; }
     .siguiente > div {
       flex: 1 1 320px;
     }

@@ -114,13 +114,13 @@ type ClaveAjuste = NonNullable<AjustesExterno['claves']>[number];
     .recibo .cifra { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .recibo .total td { color: var(--apagado); font-weight: 600; }
     .recibo .neto td { border-bottom: 0; padding-top: 10px; font-size: 1rem; font-weight: 700; }
-    .recibo .neto .cifra { color: var(--acento); }
+    .recibo .neto .cifra { color: var(--verde); }
     .linea { display: flex; flex-wrap: wrap; gap: 10px; }
     .linea > div { min-width: 120px; flex: 1 1 120px; }
     .crece { flex: 2 1 180px !important; }
     .invalido { border-color: var(--rojo); }
     .clave-extra { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 10px; }
-    .num { flex: none; min-width: 44px; padding: 3px 8px; border-radius: 8px; background: var(--acento-suave); color: var(--acento); font-size: 0.8125rem; text-align: center; }
+    .num { flex: none; min-width: 44px; padding: 3px 8px; border-radius: 8px; background: var(--verde-suave); color: var(--verde); font-size: 0.8125rem; text-align: center; }
     .num.d { background: var(--rojo-suave); color: var(--rojo); }
     .texto { flex: 1; min-width: 0; }
     .texto strong, .texto small { display: block; }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/sequelize';
 import { QueryTypes, Sequelize } from 'sequelize';
 import { PeriodosService } from '../quincena/periodos.service';
+import { TimbradoService } from './timbrado.service';
 
 export interface Diagnostico {
   clave: string;
@@ -165,6 +166,7 @@ export class VerificacionService {
   constructor(
     @InjectConnection() private readonly db: Sequelize,
     private readonly periodos: PeriodosService,
+    private readonly timbrado: TimbradoService,
   ) {}
 
   async diagnosticos(periodoId: number): Promise<{ calculoId: number | null; diagnosticos: Diagnostico[] }> {
@@ -190,6 +192,40 @@ export class VerificacionService {
         };
       }),
     );
+    // Junto a "Lo timbrado no cuadra con lo depositado": es su caso grave.
+    const lugar = diagnosticos.findIndex((d) => d.clave === 'timbrado_distinto');
+    diagnosticos.splice(lugar < 0 ? diagnosticos.length : lugar, 0, await this.xmlNegativo(periodoId, !!calculo));
     return { calculoId: calculo, diagnosticos };
+  }
+
+  /** XML que el SAT rechazaría, con lo que se propone para cada persona (ver motor/timbrado.ts). */
+  private async xmlNegativo(periodoId: number, hayCalculo: boolean): Promise<Diagnostico> {
+    const regla = {
+      clave: 'xml_negativo',
+      titulo: 'El XML saldría negativo',
+      descripcion:
+        'Tienen una percepción que no se timbra y sus descuentos sí: en el XML los descuentos superan a las percepciones y el SAT lo rechaza. Así no se puede cerrar la quincena.',
+      severidad: 'error' as const,
+      legado: 'CFDI de nómina: las deducciones no pueden superar a las percepciones',
+    };
+    if (!hayCalculo) return { ...regla, total: 0, muestras: [] };
+    const dinero = (n: number) =>
+      `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const lista = (l: { clave: number; importe: number }[]) =>
+      l.map((x) => `${String(x.clave).padStart(3, '0')} ${dinero(x.importe)}`).join(', ');
+    const { casos, resumen } = await this.timbrado.analizar(periodoId, [], true);
+    return {
+      ...regla,
+      total: resumen.negativos,
+      muestras: casos.slice(0, 50).map((c) => ({
+        empleadoId: c.empleadoId,
+        nombre: c.nombre,
+        detalle:
+          `XML ${dinero(c.xmlAntes)} · depósito ${dinero(c.deposito)} · no se timbra: ${lista(c.noTimbrado)} · ` +
+          (c.resuelto
+            ? `con el reparto saldrían del XML ${lista(c.movidos)} y quedaría en ${dinero(c.xmlDespues)}`
+            : `ni con el reparto alcanza (quedaría en ${dinero(c.xmlDespues)}): hay que timbrar la clave`),
+      })),
+    };
   }
 }

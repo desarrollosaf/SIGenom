@@ -233,10 +233,17 @@ export class QuincenaController {
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() archivo: Express.Multer.File | undefined,
     @Body('origen') origen: Origen,
+    @Body('aplicar') aplicar: string,
+    @Body('clave') clave: string,
     @Usuario() u: UsuarioActual,
   ) {
-    if (!archivo) throw new BadRequestException('Adjunta el archivo CSV.');
-    return this.capturas.importar(id, decodificar(archivo.buffer), origen ?? 'otro', u.usuario);
+    if (!archivo) throw new BadRequestException('Adjunta el archivo (CSV o TXT).');
+    // Primero se revisa (aplicar=false) y luego se guarda, como la tabla-rang.
+    return this.capturas.importar(id, decodificar(archivo.buffer), origen || 'otro', u.usuario, {
+      aplicar: aplicar === 'true',
+      clave: Number.isInteger(Number(clave)) && Number(clave) > 0 ? Number(clave) : null,
+      referencia: Buffer.from(archivo.originalname ?? '', 'latin1').toString('utf8'),
+    });
   }
 
   /** Cómo cambiaría el recibo con ese movimiento, sin guardarlo. */

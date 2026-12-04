@@ -84,7 +84,7 @@ type Quienes = 'todos' | 'adscripcion' | 'nivel';
               <div class="cifra-bloque"><span class="antetitulo">ISR de más</span><span class="valor">{{ v.isr | moneda }}</span></div>
               <div class="cifra-bloque"><span class="antetitulo">ISSEMyM y SCI de más</span><span class="valor">{{ v.issemym | moneda }}</span></div>
             }
-            <div class="cifra-bloque"><span class="antetitulo">{{ v.naturaleza === 'P' ? 'Les llega' : 'Cambia el neto' }}</span><span class="valor" style="color: var(--acento)">{{ v.neto | moneda }}</span><p class="nota">{{ v.netoMenor === v.netoMayor ? (v.netoMenor | moneda) + ' a cada quien' : 'de ' + (v.netoMenor | moneda) + ' a ' + (v.netoMayor | moneda) + ' por persona' }}</p></div>
+            <div class="cifra-bloque"><span class="antetitulo">{{ v.naturaleza === 'P' ? 'Les llega' : 'Cambia el neto' }}</span><span class="valor" style="color: var(--verde)">{{ v.neto | moneda }}</span><p class="nota">{{ v.netoMenor === v.netoMayor ? (v.netoMenor | moneda) + ' a cada quien' : 'de ' + (v.netoMenor | moneda) + ' a ' + (v.netoMayor | moneda) + ' por persona' }}</p></div>
           </div>
         } @else {<p class="nota ambar">No hay a quién capturarle con esas reglas.</p>}
         @if (v.naturaleza === 'P' && v.personas && v.cotiza) {<p class="nota">Esta clave cotiza al ISSEMyM: por eso también suben esas cuotas.</p>}
@@ -118,9 +118,10 @@ type Quienes = 'todos' | 'adscripcion' | 'nivel';
     .linea > div { min-width: 120px; }
     .crece { flex: 1 1 200px; }
     .pildoras { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-    .pildoras button { padding: 7px 14px; border: 1px solid var(--linea-fuerte); border-radius: 999px; background: var(--superficie); color: var(--apagado); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+    .pildoras button { padding: 7px 14px; border: 1px solid var(--linea-fuerte); border-radius: var(--radio-chico); background: var(--superficie); color: var(--tinta); font: inherit; font-size: 0.8125rem; cursor: pointer; }
     .pildoras button:focus-visible, .ficha:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-    .pildoras .activa { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+    .pildoras button:hover { border-color: var(--acento); color: var(--acento); }
+    .pildoras .activa, .pildoras .activa:hover { border-color: var(--primario); background: var(--primario); color: var(--sobre-primario); font-weight: 700; }
     .fichas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .ficha { padding: 3px 10px; border: 0; border-radius: 999px; background: var(--acento-suave); color: var(--acento); font: inherit; font-size: 0.8125rem; cursor: pointer; }
     .reglas { display: flex; flex-wrap: wrap; gap: 8px 22px; }
@@ -130,7 +131,7 @@ type Quienes = 'todos' | 'adscripcion' | 'nivel';
     .hecha { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--linea); border-radius: 12px; }
     .deshecha { opacity: 0.55; }
     .deshecha strong { text-decoration: line-through; }
-    .num { flex: none; min-width: 44px; padding: 3px 8px; border-radius: 8px; background: var(--acento-suave); color: var(--acento); font-size: 0.8125rem; text-align: center; }
+    .num { flex: none; min-width: 44px; padding: 3px 8px; border-radius: 8px; background: var(--verde-suave); color: var(--verde); font-size: 0.8125rem; text-align: center; }
     .num.d { background: var(--rojo-suave); color: var(--rojo); }
     .texto { flex: 1; min-width: 0; }
     .texto strong, .texto small { display: block; }

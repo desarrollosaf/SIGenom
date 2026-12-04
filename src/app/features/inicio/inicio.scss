@@ -20,10 +20,11 @@
 
   &:hover {
     background: var(--superficie-2);
+    color: var(--acento);
   }
 
   &.actual {
-    background: var(--acento-suave);
+    background: var(--superficie);
     color: var(--tinta);
 
     &::after {
@@ -32,8 +33,8 @@
       right: 0;
       bottom: 0;
       left: 0;
-      height: 2px;
-      background: var(--acento);
+      height: 3px;
+      background: var(--dorado);
     }
   }
 
@@ -53,9 +54,9 @@
   font-size: 0.75rem;
 
   .hecho & {
-    border-color: var(--acento);
-    background: var(--acento);
-    color: var(--sobre-acento);
+    border-color: var(--primario);
+    background: var(--primario);
+    color: var(--sobre-primario);
   }
 
   .actual & {
@@ -120,8 +121,8 @@
 .relleno {
   width: 100%;
   max-width: 36px;
-  border-radius: 4px 4px 2px 2px;
-  background: var(--acento);
+  border-radius: 6px 6px 2px 2px;
+  background: var(--contorno);
   opacity: 0.85;
   transition: opacity 0.15s;
 
@@ -130,7 +131,8 @@
   }
 
   .barra:last-child & {
-    background: var(--acento-fuerte);
+    background: var(--acento);
+    opacity: 1;
   }
 }
 
