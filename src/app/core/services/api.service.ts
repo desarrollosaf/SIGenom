@@ -18,6 +18,7 @@ import type {
   DefinicionReporte,
   Diagnostico,
   EmpleadoResumen,
+  EstadoFotos,
   FichaEmpleado,
   ImpactoMovimiento,
   MasivaHecha,
@@ -106,6 +107,18 @@ export class ApiService {
   }
 
   // --- Empleados ---
+  fotoEmpleado(id: number) {
+    return this.http.get(`${this.url}/fotos-empleados/${id}`, { responseType: 'blob' });
+  }
+
+  estadoFotos() {
+    return this.http.get<EstadoFotos>(`${this.url}/fotos-empleados/estado`);
+  }
+
+  bajarFotosFaltantes() {
+    return this.http.post<EstadoFotos>(`${this.url}/fotos-empleados/bajar-faltantes`, {});
+  }
+
   empleados(filtro: { tipoNomina?: string; estado?: string; adscripcionId?: number; q?: string; limite?: number; desde?: number }) {
     return this.http.get<{ total: number; empleados: EmpleadoResumen[] }>(`${this.url}/empleados`, { params: sinVacios(filtro) });
   }

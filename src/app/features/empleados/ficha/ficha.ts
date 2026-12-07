@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { concat, type Observable } from 'rxjs';
@@ -40,6 +40,9 @@ export class FichaEmpleadoPagina {
   readonly id = input.required<string>();
 
   protected readonly ficha = signal<FichaEmpleado | null>(null);
+  /** La foto se pide con la sesión (no es una dirección pública) y se muestra desde memoria. */
+  protected readonly foto = signal<string | null>(null);
+  protected readonly fotoGrande = signal(false);
   protected readonly quincena = signal<QuincenaEmpleado | null>(null);
   protected readonly nombresOrigen: Record<OrigenClave, string> = {
     calculado: 'Lo calcula el sistema',
@@ -112,14 +115,24 @@ export class FichaEmpleadoPagina {
 
   constructor() {
     effect(() => this.cargar(Number(this.id())));
+    inject(DestroyRef).onDestroy(() => this.soltarFoto());
   }
 
   protected cargar(id: number): void {
     this.api.empleado(id).subscribe((f) => {
       this.ficha.set(f);
+      this.soltarFoto();
+      if (f.tieneFoto) this.api.fotoEmpleado(id).subscribe({ next: (b) => this.foto.set(URL.createObjectURL(b)), error: () => undefined });
       this.sucursal = { sucursal: f.sucursal?.sucursal ?? null, tipo: f.sucursal?.tipo ?? 'E' };
     });
     this.api.quincenaEmpleado(id).subscribe({ next: (q) => this.quincena.set(q), error: () => this.quincena.set(null) });
+  }
+
+  private soltarFoto(): void {
+    const actual = this.foto();
+    if (actual) URL.revokeObjectURL(actual);
+    this.foto.set(null);
+    this.fotoGrande.set(false);
   }
 
   // --- Datos generales ---

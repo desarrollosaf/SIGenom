@@ -6,9 +6,33 @@
       <p class="apagado">{{ total() | numero }} {{ total() === 1 ? 'persona' : 'personas' }} con los filtros actuales.</p>
     </div>
     @if (auth.currentUser()?.capacidades?.capturar) {
-      <a class="boton primario" routerLink="/empleados/nuevo"><app-icono nombre="mas" [tamano]="16" />Alta de empleado</a>
+      <div class="acciones">
+        @if (fotos(); as ft) {
+          @if (ft.enCurso || ft.faltantes) {
+            <button type="button" class="boton" [disabled]="ft.enCurso" (click)="bajarFotos()">
+              <app-icono nombre="descarga" [tamano]="16" />
+              @if (ft.enCurso) {
+                Bajando fotos… {{ ft.procesados | numero }} de {{ ft.total | numero }}
+              } @else {
+                Bajar fotos faltantes ({{ ft.faltantes | numero }})
+              }
+            </button>
+          }
+        }
+        <a class="boton primario" routerLink="/empleados/nuevo"><app-icono nombre="mas" [tamano]="16" />Alta de empleado</a>
+      </div>
     }
   </header>
+
+  @if (fotos(); as ft) {
+    @if (!ft.enCurso && ft.terminadoEl) {
+      <p class="ayuda" role="status">
+        Fotos: se bajaron {{ ft.bajadas | numero }}.
+        @if (ft.sinFoto) { {{ ft.sinFoto | numero }} personas no tienen foto en el sistema de credenciales. }
+        @if (ft.errores) { {{ ft.errores | numero }} fallaron ({{ ft.mensaje }}); vuelve a intentarlo. }
+      </p>
+    }
+  }
 
   <div class="barra-filtros">
     <input class="campo buscar" type="search" placeholder="Buscar por nombre, CURP o RFC" [ngModel]="q()" (ngModelChange)="filtrar('q', $event)" />

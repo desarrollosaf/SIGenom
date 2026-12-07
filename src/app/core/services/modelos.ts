@@ -88,6 +88,19 @@ export interface PeriodoDetalle extends Periodo {
   calculos: Calculo[];
 }
 
+export interface EstadoFotos {
+  enCurso: boolean;
+  conFoto: number;
+  faltantes: number;
+  total: number;
+  procesados: number;
+  bajadas: number;
+  sinFoto: number;
+  errores: number;
+  terminadoEl: string | null;
+  mensaje: string | null;
+}
+
 export interface EmpleadoResumen {
   id: number;
   curp: string;
@@ -101,6 +114,7 @@ export interface EmpleadoResumen {
   adscripcion: string | null;
   direccion?: string | null;
   dependencia?: string | null;
+  tieneFoto?: boolean;
   puestoClave: string;
   puesto: string | null;
   nivel: number;

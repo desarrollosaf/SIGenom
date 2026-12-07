@@ -400,6 +400,7 @@ export class EmpleadosService {
       adscripcion: e.adscripcion?.descripcion ?? null,
       direccion: e.adscripcion?.direccion ?? null,
       dependencia: e.adscripcion?.dependencia ?? null,
+      tieneFoto: !!e.fotoEl,
       puestoClave: e.puestoClave,
       puesto: e.puesto?.descripcion ?? null,
       nivel: e.nivel,

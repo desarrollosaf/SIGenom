@@ -4,7 +4,13 @@
   @if (ficha(); as f) {
     <header class="encabezado cabeza-ficha">
       <div class="identidad">
-        <span class="avatar-grande">{{ f.apellidoPaterno[0] }}{{ f.nombres[0] }}</span>
+        @if (foto(); as url) {
+          <button type="button" class="avatar-grande con-foto" (click)="fotoGrande.set(true)" aria-label="Ver la foto en grande">
+            <img [src]="url" alt="Foto de {{ f.nombre }}" />
+          </button>
+        } @else {
+          <span class="avatar-grande">{{ f.apellidoPaterno[0] }}{{ f.nombres[0] }}</span>
+        }
         <div>
           <h1 class="titulo">{{ f.nombre }}</h1>
           <p class="mono apagado chico">{{ f.curp }} · {{ f.rfc }}</p>
@@ -553,3 +559,9 @@
     <div class="esqueleto" style="height: 260px"></div>
   }
 </div>
+
+@if (fotoGrande() && foto(); as url) {
+  <div class="visor-foto" role="dialog" aria-label="Foto del empleado" (click)="fotoGrande.set(false)" (keydown.escape)="fotoGrande.set(false)" tabindex="0">
+    <img [src]="url" alt="" />
+  </div>
+}

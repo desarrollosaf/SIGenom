@@ -74,6 +74,10 @@ export class Empleado extends Model {
   @Column(DataType.DATEONLY)
   declare fechaBaja: string | null;
 
+  /** Cuándo se bajó su foto (el archivo está en disco). Sin fecha = sin foto. */
+  @Column(DataType.DATE)
+  declare fotoEl: Date | null;
+
   @Column(DataType.DATEONLY)
   declare fechaIngresoGobierno: string | null;
 
