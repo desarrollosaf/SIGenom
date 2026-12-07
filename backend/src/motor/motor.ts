@@ -179,10 +179,27 @@ export function calcularRecibo(
     agregar(concepto, centavos);
   }
 
+  // --- Decisión del administrador: timbrar todo lo de esta persona -------------------------------
+  // Lo que no se timbraba se une a su línea timbrada (o cambia de marca). No cambia el ISR ni el neto.
+  if (empleado.timbrado === 'timbrar') {
+    for (const l of lineas.filter((x) => !x.timbra)) {
+      const timbrada = lineas.find((x) => x.concepto.id === l.concepto.id && x.timbra);
+      if (timbrada) {
+        timbrada.centavos += l.centavos;
+        timbrada.gravadoCentavos += l.gravadoCentavos;
+        l.centavos = 0;
+      } else {
+        l.timbra = true;
+      }
+    }
+  }
+
   // --- Reparto de lo no timbrado -----------------------------------------------------------------
   // Si una percepción no se timbra y con eso el XML saldría negativo, los descuentos que se cobraron
-  // de ese dinero salen del XML con él. El depósito no cambia.
-  if (p.repartoTimbrado && lineas.some((l) => l.concepto.naturaleza === 'P' && !l.timbra && l.centavos !== 0)) {
+  // de ese dinero salen del XML con él. El depósito no cambia. Aplica a todos con el parámetro
+  // encendido, o solo a quien el administrador se lo decidió (repartir o dos pagos).
+  const repartir = p.repartoTimbrado || empleado.timbrado === 'repartir' || empleado.timbrado === 'dos_pagos';
+  if (repartir && lineas.some((l) => l.concepto.naturaleza === 'P' && !l.timbra && l.centavos !== 0)) {
     const legales = partidasLegales(tablas.conceptos.values());
     const reparto = repartirTimbrado(
       lineas.map((l) => ({

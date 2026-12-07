@@ -398,6 +398,8 @@ export class EmpleadosService {
       tipoNomina: e.tipoNomina,
       adscripcionId: e.adscripcionId,
       adscripcion: e.adscripcion?.descripcion ?? null,
+      direccion: e.adscripcion?.direccion ?? null,
+      dependencia: e.adscripcion?.dependencia ?? null,
       puestoClave: e.puestoClave,
       puesto: e.puesto?.descripcion ?? null,
       nivel: e.nivel,

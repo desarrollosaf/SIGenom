@@ -6,7 +6,7 @@ import type { Tabulador } from '../database/models/catalogos.models';
 import { Captura, Periodo } from '../database/models/nomina.models';
 import { Empleado, MovimientoPersonal } from '../database/models/personal.models';
 import { diasPagables, ModoCalculo } from '../motor/motor';
-import type { EmpleadoMotor, TablasMotor } from '../motor/tipos';
+import type { DecisionTimbrado, EmpleadoMotor, TablasMotor } from '../motor/tipos';
 
 export interface ContextoCalculo {
   periodo: Periodo;
@@ -59,6 +59,7 @@ export class EntradaService {
       return m;
     };
     const capturasDe = agrupar(capturas);
+    const decisiones = modo === 'quincenal' ? await this.decisionesTimbrado(periodo.id, ids) : new Map<number, DecisionTimbrado>();
     const permisosDe = agrupar(permisos);
 
     return empleados.map((empleado) => {
@@ -85,9 +86,20 @@ export class EntradaService {
                 .map((d) => ({ conceptoId: d.conceptoId, importeQuincenal: d.importeQuincenal, porcentaje: d.porcentaje }))
             : [],
         proporcionAnual: proporcionAnual(periodo.anio, empleado),
+        timbrado: decisiones.get(empleado.id) ?? null,
       };
       return { empleado, tab, entrada };
     });
+  }
+
+  /** Lo que el administrador decidió para quienes su XML saldría negativo en esta quincena. */
+  private async decisionesTimbrado(periodoId: number, ids: number[]) {
+    if (!ids.length) return new Map<number, DecisionTimbrado>();
+    const filas = await this.capturas.sequelize!.query<{ empleado_id: number; decision: DecisionTimbrado }>(
+      'SELECT empleado_id, decision FROM decisiones_timbrado WHERE periodo_id = :periodo AND empleado_id IN (:ids)',
+      { type: QueryTypes.SELECT, replacements: { periodo: periodoId, ids } },
+    );
+    return new Map(filas.map((f) => [f.empleado_id, f.decision]));
   }
 
   /**

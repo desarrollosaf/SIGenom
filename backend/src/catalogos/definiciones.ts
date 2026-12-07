@@ -205,7 +205,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   {
     clave: 'adscripciones',
     titulo: 'Adscripciones',
-    descripcion: 'Áreas del Poder Legislativo y su área presupuestal.',
+    descripcion: 'Áreas del Poder Legislativo, con su dirección y dependencia.',
     legado: '1ABC-ADS.W',
     modelo: Adscripcion,
     llave: 'id',
@@ -214,6 +214,8 @@ export const CATALOGOS: DefinicionCatalogo[] = [
       { clave: 'id', titulo: 'Clave', tipo: 'entero', requerido: true, llave: true },
       { clave: 'descripcion', titulo: 'Descripción', tipo: 'texto', max: 120, requerido: true },
       { clave: 'areaPresupuestal', titulo: 'Área presupuestal', tipo: 'texto', max: 20 },
+      { clave: 'direccion', titulo: 'Dirección', tipo: 'texto', max: 160 },
+      { clave: 'dependencia', titulo: 'Dependencia', tipo: 'texto', max: 160 },
       activo,
     ],
   },

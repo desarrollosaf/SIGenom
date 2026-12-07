@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { Parametro, TipoNomina } from '../database/models/catalogos.models';
 import { Recibo } from '../database/models/nomina.models';
 import { SucursalBancaria } from '../database/models/personal.models';
@@ -34,12 +34,16 @@ export class DispersionService {
     }
     const suma = (lista: Recibo[]) => lista.reduce((s, r) => s + Math.round(r.neto * 100), 0) / 100;
     const vista = (r: Recibo) => ({ id: r.id, empleadoId: r.empleadoId, nombre: r.nombre, rfc: r.rfc, cuenta: r.cuentaBancaria, neto: r.neto });
+    const partes = await this.dosPagos(calculo.periodoId, calculoId);
+    const divididos = grupos.transferencia.filter((r) => partes.has(r.id));
     return {
       calculo: { id: calculo.id, tipo: calculo.tipo, periodoId: calculo.periodoId },
       layouts: LAYOUTS,
       transferencia: { total: grupos.transferencia.length, importe: suma(grupos.transferencia) },
       cheque: { total: grupos.cheque.length, importe: suma(grupos.cheque), recibos: grupos.cheque.map(vista) },
       sinCuenta: { total: grupos.sinCuenta.length, importe: suma(grupos.sinCuenta), recibos: grupos.sinCuenta.map(vista) },
+      // A quienes el administrador decidió pagar en dos depósitos: lo que ampara el XML y lo no timbrado.
+      dosPagos: divididos.map((r) => ({ ...vista(r), ...partes.get(r.id)! })),
     };
   }
 
@@ -53,9 +57,24 @@ export class DispersionService {
     if (!definicion) throw new BadRequestException('Layout no válido.');
     const nombre = `dispersion-${calculo.periodo.tipoNomina}-${calculo.periodo.anio}-${String(calculo.periodo.quincena).padStart(2, '0')}-${secuencia}.${definicion.extension}`;
 
+    // Un pago por recibo; dos (timbrado y no timbrado) para quien así se decidió.
+    const partes = await this.dosPagos(calculo.periodo.id, calculoId);
+    const pagos = recibos.flatMap((r) => {
+      const p = partes.get(r.id);
+      return p
+        ? [{ recibo: r, importe: p.timbrado, parte: 'Timbrado' }, { recibo: r, importe: p.noTimbrado, parte: 'No timbrado' }]
+        : [{ recibo: r, importe: r.neto, parte: '' }];
+    });
+
     if (layout === 'csv') {
-      const filas = recibos.map((r) => [r.nombre, r.rfc, r.cuentaBancaria, r.neto.toFixed(2)].map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','));
-      return { nombre, contenido: ['"Nombre","RFC","Cuenta","Importe"', ...filas].join('\r\n') + '\r\n' };
+      // La columna "Pago" solo aparece cuando hay alguien con dos pagos, para no cambiar el archivo de siempre.
+      const conPartes = partes.size > 0;
+      const filas = pagos.map((x) =>
+        [x.recibo.nombre, x.recibo.rfc, x.recibo.cuentaBancaria, x.importe.toFixed(2), ...(conPartes ? [x.parte] : [])]
+          .map((c) => `"${String(c).replace(/"/g, '""')}"`)
+          .join(','),
+      );
+      return { nombre, contenido: [`"Nombre","RFC","Cuenta","Importe"${conPartes ? ',"Pago"' : ''}`, ...filas].join('\r\n') + '\r\n' };
     }
 
     const p = new Map((await this.parametros.findAll({ where: { clave: { [Op.like]: 'banamex_%' } }, order: [['vigencia', 'ASC']] })).map((x) => [x.clave, x.valor.trim()]));
@@ -77,9 +96,32 @@ export class DispersionService {
       },
       fecha,
       secuencia,
-      recibos.map((r) => ({ nombre: r.nombre, cuenta: r.cuentaBancaria!, sucursal: sucursales.get(r.empleadoId) ?? null, importe: r.neto })),
+      pagos.map((x) => ({ nombre: x.recibo.nombre, cuenta: x.recibo.cuentaBancaria!, sucursal: sucursales.get(x.recibo.empleadoId) ?? null, importe: x.importe })),
     );
     return { nombre, contenido };
+  }
+
+  /**
+   * Recibos que se pagan en dos depósitos porque así lo decidió el administrador (decisión "dos_pagos"):
+   * lo que ampara el XML y lo que no se timbra. Solo cuando las dos partes son mayores que cero; si
+   * no, se paga en uno. Las dos partes suman el neto.
+   */
+  private async dosPagos(periodoId: number, calculoId: number) {
+    const filas = await this.recibos.sequelize!.query<{ recibo_id: number; neto: string; timbrado: string | null }>(
+      `SELECT r.id recibo_id, r.neto,
+              (SELECT sum(CASE WHEN rc.naturaleza = 'P' THEN rc.importe ELSE -rc.importe END)
+               FROM recibo_conceptos rc WHERE rc.recibo_id = r.id AND rc.timbra) timbrado
+       FROM recibos r JOIN decisiones_timbrado d ON d.empleado_id = r.empleado_id AND d.periodo_id = :periodo AND d.decision = 'dos_pagos'
+       WHERE r.calculo_id = :calculo AND r.neto > 0 AND NOT r.pago_cheque`,
+      { type: QueryTypes.SELECT, replacements: { periodo: periodoId, calculo: calculoId } },
+    );
+    const partes = new Map<number, { timbrado: number; noTimbrado: number }>();
+    for (const f of filas) {
+      const neto = Math.round(Number(f.neto) * 100);
+      const timbrado = Math.round(Number(f.timbrado ?? 0) * 100);
+      if (timbrado > 0 && timbrado < neto) partes.set(f.recibo_id, { timbrado: timbrado / 100, noTimbrado: (neto - timbrado) / 100 });
+    }
+    return partes;
   }
 
   private async exigirTerminado(calculoId: number) {

@@ -59,6 +59,32 @@
   }
 }
 
+.reporte.destacado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 10px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+
+  app-icono {
+    flex: none;
+    color: var(--acento);
+  }
+
+  &.activo {
+    border-color: var(--acento);
+    background: var(--superficie);
+  }
+}
+
+.volver {
+  display: none;
+  margin-bottom: 12px;
+}
+
 .filtros {
   display: flex;
   flex-wrap: wrap;
@@ -97,10 +123,15 @@
   .con-reporte .catalogo {
     display: none;
   }
+
+  .volver {
+    display: inline-flex;
+  }
 }
 
 @media print {
   .catalogo,
+  .volver,
   .filtros,
   .encabezado,
   .resultado .acciones {

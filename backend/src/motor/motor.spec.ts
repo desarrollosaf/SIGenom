@@ -325,6 +325,28 @@ describe('reparto de lo no timbrado', () => {
     expect(con.lineas.filter((l) => l.conceptoId === 70).some((l) => !l.timbra)).toBe(true);
     expect(con.observaciones.join(' ')).toContain('salieron del timbrado');
   });
+
+  // Lo que el administrador decide para una persona, con el parámetro general apagado.
+  const xmlDe = (r: ReturnType<typeof calcularRecibo>) =>
+    Math.round(r.lineas.filter((l) => l.timbra).reduce((s, l) => s + (l.naturaleza === 'P' ? 1 : -1) * l.importe * 100, 0));
+  const conTerceros: TablasMotor = { ...conReparto, parametros: tablas.parametros };
+  it('decisión "timbrar": todo lo suyo se timbra y el XML es igual al depósito', () => {
+    const sin = calcularRecibo(empleado, conTerceros);
+    const r = calcularRecibo({ ...empleado, timbrado: 'timbrar' }, conTerceros);
+    expect(r.neto).toBe(sin.neto);
+    expect(r.lineas.every((l) => l.timbra)).toBe(true);
+    expect(xmlDe(r)).toBe(Math.round(r.neto * 100));
+    expect(r.lineas.filter((l) => l.conceptoId === 5).map((l) => l.importe)).toEqual([1500]);
+  });
+  it('decisión "repartir" o "dos_pagos": reparte solo a esa persona, sin cambiar el neto', () => {
+    const sin = calcularRecibo(empleado, conTerceros);
+    expect(xmlDe(sin)).toBeLessThan(0);
+    for (const decision of ['repartir', 'dos_pagos'] as const) {
+      const r = calcularRecibo({ ...empleado, timbrado: decision }, conTerceros);
+      expect(r.neto).toBe(sin.neto);
+      expect(xmlDe(r)).toBeGreaterThanOrEqual(0);
+    }
+  });
 });
 
 describe('leerTablaRang', () => {

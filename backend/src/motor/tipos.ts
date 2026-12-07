@@ -98,6 +98,9 @@ export interface DescuentoPlazoMotor {
   porcentaje: number | null;
 }
 
+/** Lo que se decidió para una persona cuyo XML saldría negativo. Ver motor/timbrado.ts. */
+export type DecisionTimbrado = 'timbrar' | 'repartir' | 'dos_pagos';
+
 export interface EmpleadoMotor {
   empleadoId: number;
   sueldoMensual: number;
@@ -114,6 +117,8 @@ export interface EmpleadoMotor {
   primeraQuincena?: { baseIsr: number; isr: number } | null;
   /** Para aguinaldo y prima: parte del año trabajada (0 a 1). */
   proporcionAnual?: number;
+  /** Decisión del administrador para esta quincena cuando su XML saldría negativo. */
+  timbrado?: DecisionTimbrado | null;
 }
 
 export interface LineaRecibo {

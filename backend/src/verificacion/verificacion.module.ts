@@ -1,4 +1,8 @@
-import { Controller, Get, Module, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, ParseIntPipe, Put, Query, UseGuards } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { ROL_ADMINISTRADOR, Usuario, type UsuarioActual } from '../common/usuario-actual';
+import type { DecisionTimbrado } from '../motor/tipos';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { QuincenaModule } from '../quincena/quincena.module';
 import { TimbradoService } from './timbrado.service';
@@ -15,9 +19,9 @@ export class VerificacionController {
   }
 }
 
-/** Lo timbrado contra lo depositado y el simulador de "¿y si esta clave no se timbrara?". No guarda nada. */
+/** Lo timbrado contra lo depositado, el simulador de "¿y si esta clave no se timbrara?" y lo que el administrador decide. */
 @Controller('periodos/:id/timbrado')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class TimbradoController {
   constructor(private readonly timbrado: TimbradoService) {}
 
@@ -25,6 +29,18 @@ export class TimbradoController {
   analizar(@Param('id', ParseIntPipe) id: number, @Query('claves') claves?: string) {
     const lista = (claves ?? '').split(',').map(Number).filter((c) => Number.isInteger(c) && c > 0 && c < 1000);
     return this.timbrado.analizar(id, [...new Set(lista)].slice(0, 100));
+  }
+
+  /** Qué hacer con quienes su XML saldría negativo: timbrar, repartir o dos pagos; nulo quita la decisión. */
+  @Put('decisiones')
+  @Roles(ROL_ADMINISTRADOR)
+  decidir(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() cuerpo: { empleadoIds?: number[] | 'negativos'; decision?: DecisionTimbrado | null },
+    @Usuario() u: UsuarioActual,
+  ) {
+    const quienes = cuerpo.empleadoIds === 'negativos' ? 'negativos' : Array.isArray(cuerpo.empleadoIds) ? cuerpo.empleadoIds.map(Number) : [];
+    return this.timbrado.decidir(id, quienes, cuerpo.decision ?? null, u.usuario);
   }
 }
 

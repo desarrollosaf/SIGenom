@@ -9,12 +9,13 @@ import { Cajon } from '../../shared/cajon/cajon';
 import { Icono } from '../../shared/icono/icono';
 import { AjusteNetoPanel } from './ajuste-neto';
 import { CorregirTimbrado } from './corregir-timbrado';
+import { DecidirTimbrado } from './decidir-timbrado';
 import { SimuladorTimbrado } from './simulador-timbrado';
 
 /** Diagnósticos antes de pagar: 1DIAG-CA, 1Diag-ap, 1VERI-CA, 1VER-NOM y 1RE-E-CB en una sola vista. */
 @Component({
   selector: 'app-verificacion',
-  imports: [RouterLink, Icono, Cajon, AjusteNetoPanel, CorregirTimbrado, SimuladorTimbrado],
+  imports: [RouterLink, Icono, Cajon, AjusteNetoPanel, CorregirTimbrado, DecidirTimbrado, SimuladorTimbrado],
   template: `
     <div [class.pagina]="!incrustado()">
       @if (!incrustado()) {
@@ -91,7 +92,10 @@ import { SimuladorTimbrado } from './simulador-timbrado';
           }
         </div>
         @if (!incrustado()) {
-          @if (contexto.periodo(); as p) {<app-simulador-timbrado [periodoId]="p.id" />}
+          @if (contexto.periodo(); as p) {
+            <app-decidir-timbrado [periodoId]="p.id" [puede]="esAdministrador()" [version]="versionTimbrado()" (cambio)="pendientes.set(true)" />
+            <app-simulador-timbrado [periodoId]="p.id" />
+          }
         }
       }
     </div>
@@ -292,6 +296,9 @@ export class Verificacion {
   }
   protected readonly pendientes = signal(false);
   protected readonly calculando = signal(false);
+  /** Cambia cada vez que se recargan las revisiones, para que el panel de decisiones se refresque. */
+  protected readonly versionTimbrado = signal(0);
+  protected readonly esAdministrador = computed(() => this.auth.currentUser()?.rol === 'administrador' && this.contexto.abierto());
   protected readonly puedeCapturar = computed(() => !!this.auth.currentUser()?.capacidades.capturar && this.contexto.abierto());
   protected readonly puedeCalcular = computed(() => !!this.auth.currentUser()?.capacidades.calcular && this.contexto.abierto());
   /** Si ya se calculó la definitiva, el ajuste se refleja volviendo a calcularla. */
@@ -361,6 +368,7 @@ export class Verificacion {
     const p = this.contexto.periodo();
     if (!p) return;
     this.cargando.set(true);
+    this.versionTimbrado.set(Date.now());
     this.api.diagnosticos(p.id).subscribe({
       next: (r) => {
         // Primero lo que tiene casos, errores antes que avisos.

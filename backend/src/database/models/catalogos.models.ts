@@ -27,6 +27,22 @@ export class Adscripcion extends Model {
   @Column(DataType.STRING(20))
   declare areaPresupuestal: string | null;
 
+  /** Dirección y dependencia a las que pertenece el área, y sus ids en la base de producción (saf). */
+  @Column(DataType.STRING(160))
+  declare direccion: string | null;
+
+  @Column(DataType.STRING(160))
+  declare dependencia: string | null;
+
+  @Column(DataType.INTEGER)
+  declare safDepartamentoId: number | null;
+
+  @Column(DataType.INTEGER)
+  declare safDireccionId: number | null;
+
+  @Column(DataType.INTEGER)
+  declare safDependenciaId: number | null;
+
   @Column(DataType.BOOLEAN)
   declare activo: boolean;
 }

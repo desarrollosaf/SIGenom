@@ -15,13 +15,14 @@ import {
 } from '../../core/services/modelos';
 import { FORMATO, MonedaPipe, NumeroPipe } from '../../shared/formato';
 import { Icono } from '../../shared/icono/icono';
+import { BuscarPorClave } from './buscar-por-clave';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 /** Todos los reportes del sistema anterior con un solo visor: se elige, se filtra, se ve y se baja a Excel. */
 @Component({
   selector: 'app-reportes',
-  imports: [FormsModule, Icono, ...FORMATO],
+  imports: [FormsModule, Icono, BuscarPorClave, ...FORMATO],
   templateUrl: './reportes.html',
   styleUrl: './reportes.scss',
 })
@@ -35,6 +36,8 @@ export class Reportes {
 
   protected readonly catalogo = signal<DefinicionReporte[]>([]);
   protected readonly elegido = signal<DefinicionReporte | null>(null);
+  /** La búsqueda por clave ocupa el visor en lugar de un reporte. */
+  protected readonly porClave = signal(false);
   protected readonly periodos = signal<Periodo[]>([]);
   protected readonly calculos = signal<Calculo[]>([]);
   protected readonly tabla = signal<TablaReporte | null>(null);
@@ -62,6 +65,7 @@ export class Reportes {
       this.catalogo.set(c);
       const r = c.find((x) => x.clave === pedido.get('reporte'));
       if (r) this.elegir(r);
+      else if (pedido.get('reporte') === 'por-clave') this.buscarPorClave();
     });
     effect(() => {
       const tipo = this.contexto.tipoNomina();
@@ -75,7 +79,19 @@ export class Reportes {
     });
   }
 
+  protected buscarPorClave(): void {
+    this.elegido.set(null);
+    this.tabla.set(null);
+    this.porClave.set(true);
+  }
+
+  protected volver(): void {
+    this.elegido.set(null);
+    this.porClave.set(false);
+  }
+
   protected elegir(r: DefinicionReporte): void {
+    this.porClave.set(false);
     this.elegido.set(r);
     this.tabla.set(null);
     this.orden = r.ordenes?.[0]?.valor ?? '';

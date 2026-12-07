@@ -1,8 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/sequelize';
 import { QueryTypes, Sequelize } from 'sequelize';
 import { claseDeduccion, type LineaTimbrado, partidasLegales, repartirTimbrado } from '../motor/timbrado';
+import { BitacoraService } from '../common/bitacora.service';
+import type { DecisionTimbrado } from '../motor/tipos';
 import { PeriodosService } from '../quincena/periodos.service';
+
+export const DECISIONES: DecisionTimbrado[] = ['timbrar', 'repartir', 'dos_pagos'];
 
 interface FilaLinea {
   recibo_id: number;
@@ -28,6 +32,23 @@ export interface CasoTimbrado {
   noTimbrado: { clave: number; descripcion: string; importe: number }[];
   /** Deducciones (o la parte de ellas) que saldrían del XML con el reparto. */
   movidos: { clave: number; descripcion: string; importe: number; clase: string }[];
+  /** Si se divide en dos pagos: lo que ampara el XML y lo que va aparte. Suman el depósito. */
+  pagoTimbrado: number;
+  pagoNoTimbrado: number;
+  /** Lo que el administrador ya decidió para esta persona; se aplica en el siguiente cálculo. */
+  decision: DecisionTimbrado | null;
+}
+
+export interface DecisionTomada {
+  empleadoId: number;
+  nombre: string;
+  decision: DecisionTimbrado;
+  usuario: string;
+  fecha: Date;
+  /** El último cálculo ya se hizo con esta decisión. */
+  aplicada: boolean;
+  deposito: number | null;
+  xml: number | null;
 }
 
 const pesos = (centavos: number) => centavos / 100;
@@ -43,6 +64,7 @@ export class TimbradoService {
   constructor(
     @InjectConnection() private readonly db: Sequelize,
     private readonly periodos: PeriodosService,
+    private readonly bitacora: BitacoraService,
   ) {}
 
   /** El último cálculo de la quincena; si SIGenom no ha calculado, lo que pagó el sistema anterior. */
@@ -65,7 +87,9 @@ export class TimbradoService {
     const periodo = await this.periodos.buscar(periodoId);
     const calculo = await this.calculoDe(periodoId, soloSigenom);
     const vacio = { recibos: 0, conNoTimbrado: 0, totalNoTimbrado: 0, negativos: 0, resueltos: 0, sinSalida: 0 };
-    if (!calculo) return { calculo: null, simuladas: sinTimbrar, claves: [], resumen: vacio, casos: [] as CasoTimbrado[] };
+    const decisiones = await this.decisiones(periodoId, calculo);
+    if (!calculo) return { calculo: null, simuladas: sinTimbrar, claves: [], resumen: vacio, casos: [] as CasoTimbrado[], decisiones };
+    const decididos = new Map(decisiones.map((d) => [d.empleadoId, d.decision]));
 
     const simuladas = new Set(sinTimbrar);
     const [filas, claves, legales, [{ recibos }]] = await Promise.all([
@@ -136,6 +160,9 @@ export class TimbradoService {
           .filter((l) => l.naturaleza === 'P' && !l.timbra)
           .map((l) => ({ clave: l.clave, descripcion: l.descripcion, importe: pesos(l.centavos) })),
         movidos: r.movidos.map((m) => ({ clave: m.clave, descripcion: m.descripcion, importe: pesos(m.centavos), clase: m.clase })),
+        pagoTimbrado: pesos(Math.min(r.deposito, Math.max(r.xmlDespues, 0))),
+        pagoNoTimbrado: pesos(r.deposito - Math.min(r.deposito, Math.max(r.xmlDespues, 0))),
+        decision: decididos.get(empleadoId) ?? null,
       });
     }
     casos.sort((a, b) => a.xmlAntes - b.xmlAntes);
@@ -145,6 +172,75 @@ export class TimbradoService {
       claves: claves.map((c) => ({ ...c, total: Number(c.total) })),
       resumen: { ...resumen, totalNoTimbrado: pesos(resumen.totalNoTimbrado) },
       casos: casos.slice(0, MAXIMO_CASOS),
+      decisiones,
     };
+  }
+
+  /** Las decisiones de la quincena, con lo que deposita y lo que dice el XML en el último cálculo. */
+  private async decisiones(periodoId: number, calculo: { id: number } | null): Promise<DecisionTomada[]> {
+    const filas = await this.db.query<{
+      empleado_id: number; nombre: string; decision: DecisionTimbrado; usuario: string; fecha: Date; aplicada: boolean; deposito: string | null; xml: string | null;
+    }>(
+      `SELECT d.empleado_id, concat_ws(' ', e.apellido_paterno, e.apellido_materno, e.nombres) nombre, d.decision, d.usuario,
+              d.updated_at fecha, coalesce(c.terminado_el >= d.updated_at, false) aplicada, r.neto deposito,
+              (SELECT sum(CASE WHEN rc.naturaleza = 'P' THEN rc.importe ELSE -rc.importe END)
+               FROM recibo_conceptos rc WHERE rc.recibo_id = r.id AND rc.timbra) xml
+       FROM decisiones_timbrado d
+       JOIN empleados e ON e.id = d.empleado_id
+       LEFT JOIN calculos c ON c.id = :calculo
+       LEFT JOIN recibos r ON r.calculo_id = c.id AND r.empleado_id = d.empleado_id
+       WHERE d.periodo_id = :periodo
+       ORDER BY nombre`,
+      { replacements: { periodo: periodoId, calculo: calculo?.id ?? null }, type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => ({
+      empleadoId: f.empleado_id,
+      nombre: f.nombre,
+      decision: f.decision,
+      usuario: f.usuario,
+      fecha: f.fecha,
+      aplicada: f.aplicada,
+      deposito: f.deposito === null ? null : Number(f.deposito),
+      xml: f.xml === null ? null : Number(f.xml),
+    }));
+  }
+
+  /**
+   * Guarda (o quita, con `decision` nula) lo que se hará con esas personas en esta quincena. Con
+   * `empleadoIds` = 'negativos' aplica a todos los que hoy tienen el XML negativo y no tienen decisión.
+   * Vale desde el siguiente cálculo.
+   */
+  async decidir(periodoId: number, empleadoIds: number[] | 'negativos', decision: DecisionTimbrado | null, usuario: string) {
+    const periodo = await this.periodos.buscar(periodoId);
+    if (periodo.estado === 'cerrado') throw new BadRequestException('La quincena ya está cerrada.');
+    if (decision !== null && !DECISIONES.includes(decision)) throw new BadRequestException('Decisión no válida.');
+    let ids: number[];
+    if (empleadoIds === 'negativos') {
+      const { casos } = await this.analizar(periodoId, [], true);
+      ids = casos.filter((c) => !c.decision).map((c) => c.empleadoId);
+    } else {
+      ids = [...new Set(empleadoIds)].filter((id) => Number.isInteger(id) && id > 0);
+    }
+    if (!ids.length) return { cambiados: 0 };
+    if (decision === null) {
+      await this.db.query('DELETE FROM decisiones_timbrado WHERE periodo_id = :periodo AND empleado_id IN (:ids)', {
+        replacements: { periodo: periodoId, ids },
+      });
+    } else {
+      await this.db.query(
+        `INSERT INTO decisiones_timbrado (periodo_id, empleado_id, decision, usuario, created_at, updated_at)
+         SELECT :periodo, e.id, :decision, :usuario, now(), now() FROM empleados e WHERE e.id IN (:ids)
+         ON CONFLICT (periodo_id, empleado_id) DO UPDATE SET decision = excluded.decision, usuario = excluded.usuario, updated_at = now()`,
+        { replacements: { periodo: periodoId, ids, decision, usuario } },
+      );
+    }
+    await this.bitacora.registrar({
+      usuario,
+      entidad: 'periodo',
+      entidadId: periodoId,
+      accion: 'decision timbrado',
+      despues: { decision: decision ?? 'sin decisión', empleados: ids.length <= 20 ? ids : `${ids.length} personas` },
+    });
+    return { cambiados: ids.length };
   }
 }

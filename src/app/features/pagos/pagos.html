@@ -91,6 +91,23 @@
     </section>
     }
 
+    @if (r.dosPagos.length) {
+      <section class="seccion">
+        <h2 class="titulo-chico">Se pagan en dos depósitos</h2>
+        <p class="apagado chico" style="margin-bottom: 10px">Así lo decidió el administrador en Verificación: un depósito por lo que ampara su XML y otro por lo que no se timbra. En el archivo del banco van como dos renglones.</p>
+        <div class="tabla-marco">
+          <table class="tabla">
+            <thead><tr><th>Empleado</th><th class="der">Pago 1 · timbrado</th><th class="der">Pago 2 · no timbrado</th><th class="der">Total</th></tr></thead>
+            <tbody>
+              @for (x of r.dosPagos; track x.id) {
+                <tr><td><span class="principal">{{ x.nombre }}</span><span class="sub">{{ x.rfc }}</span></td><td class="der cifra">{{ x.timbrado | moneda }}</td><td class="der cifra">{{ x.noTimbrado | moneda }}</td><td class="der cifra">{{ x.neto | moneda }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
     @if (r.sinCuenta.total) {
       <section class="seccion">
         <h2 class="titulo-chico">Sin cuenta válida</h2>

@@ -66,6 +66,12 @@
         <section class="tarjeta con-relleno seccion">
           <dl class="datos">
             <div><dt>Adscripción</dt><dd>{{ f.adscripcionId }} · {{ f.adscripcion }}</dd></div>
+            @if (f.dependencia) {
+              <div><dt>Dependencia</dt><dd>{{ f.dependencia }}</dd></div>
+            }
+            @if (f.direccion && f.direccion !== f.adscripcion) {
+              <div><dt>Dirección</dt><dd>{{ f.direccion }}</dd></div>
+            }
             <div><dt>Puesto</dt><dd>{{ f.puestoClave }} · {{ f.puesto }}</dd></div>
             <div><dt>Fecha de alta</dt><dd>{{ f.fechaAlta | fecha }}</dd></div>
             <div><dt>Ingreso al gobierno</dt><dd>{{ f.fechaIngresoGobierno | fecha }}</dd></div>

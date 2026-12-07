@@ -7,8 +7,15 @@
     </div>
   </header>
 
-  <div class="disposicion" [class.con-reporte]="elegido()">
+  <div class="disposicion" [class.con-reporte]="elegido() || porClave()">
     <nav class="catalogo" aria-label="Reportes disponibles">
+      <button type="button" class="reporte destacado" [class.activo]="porClave()" (click)="buscarPorClave()">
+        <app-icono nombre="buscar" [tamano]="18" />
+        <span>
+          <strong>Buscar por clave</strong>
+          <small>Quién tiene pensión, FONACOT, una percepción del sindicato…</small>
+        </span>
+      </button>
       @for (g of grupos(); track g.titulo) {
         <p class="antetitulo">{{ g.titulo }}</p>
         @for (r of g.reportes; track r.clave) {
@@ -21,7 +28,12 @@
     </nav>
 
     <section class="visor">
-      @if (elegido(); as r) {
+      @if (elegido() || porClave()) {
+        <button type="button" class="boton chico volver" (click)="volver()"><app-icono nombre="atras" [tamano]="15" />Todos los reportes</button>
+      }
+      @if (porClave()) {
+        <app-buscar-por-clave [periodos]="periodos()" />
+      } @else if (elegido(); as r) {
         <div class="tarjeta con-relleno filtros">
           <div>
             <h2 class="titulo-medio">{{ r.titulo }}</h2>
@@ -97,7 +109,7 @@
       } @else {
         <div class="tarjeta vacio">
           <p class="titulo-chico">Elige un reporte</p>
-          <p>Nómina, pagos, fiscal, seguridad social, contabilidad y personal.</p>
+          <p>Nómina, pagos, fiscal, seguridad social, contabilidad y personal. O busca quién tiene una clave.</p>
         </div>
       }
     </section>

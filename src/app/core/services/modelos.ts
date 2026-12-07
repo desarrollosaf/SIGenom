@@ -99,6 +99,8 @@ export interface EmpleadoResumen {
   tipoNomina: string;
   adscripcionId: number;
   adscripcion: string | null;
+  direccion?: string | null;
+  dependencia?: string | null;
   puestoClave: string;
   puesto: string | null;
   nivel: number;
@@ -382,6 +384,8 @@ export interface ResumenDispersion {
   transferencia: { total: number; importe: number };
   cheque: { total: number; importe: number; recibos: ReciboPago[] };
   sinCuenta: { total: number; importe: number; recibos: ReciboPago[] };
+  /** Quienes reciben dos depósitos por decisión del administrador. */
+  dosPagos: (ReciboPago & { timbrado: number; noTimbrado: number })[];
 }
 
 export interface ColumnaReporte {
@@ -408,6 +412,29 @@ export interface TablaReporte {
   columnas: ColumnaReporte[];
   filas: Record<string, unknown>[];
   totales?: Record<string, number>;
+}
+
+export interface FilaPorClave {
+  empleadoId: number;
+  nombre: string;
+  curp: string;
+  adscripcion: string | null;
+  conceptoId: number;
+  clave: string;
+  concepto: string;
+  naturaleza: 'P' | 'D';
+  importe: number;
+  timbra: string;
+  origen: string;
+  detalle: string | null;
+}
+
+/** Quién tiene una clave en una quincena, con el resumen por clave. */
+export interface TablaPorClave {
+  titulo: string;
+  subtitulo: string;
+  filas: FilaPorClave[];
+  resumen: { conceptoId: number; clave: string; concepto: string; naturaleza: 'P' | 'D'; personas: number; importe: number }[];
 }
 
 export interface CampoCatalogo {
@@ -624,6 +651,9 @@ export interface ConceptoAnual {
   historial: VersionAnual[];
 }
 
+/** Lo que el administrador decide para alguien cuyo XML saldría negativo. */
+export type DecisionTimbrado = 'timbrar' | 'repartir' | 'dos_pagos';
+
 /** A quién le sale negativo el XML por una percepción que no se timbra, y qué se propone. */
 export interface CasoTimbrado {
   empleadoId: number;
@@ -634,6 +664,22 @@ export interface CasoTimbrado {
   resuelto: boolean;
   noTimbrado: { clave: number; descripcion: string; importe: number }[];
   movidos: { clave: number; descripcion: string; importe: number; clase: string }[];
+  /** Si se divide en dos pagos: lo que ampara el XML y lo que va aparte. */
+  pagoTimbrado: number;
+  pagoNoTimbrado: number;
+  decision: DecisionTimbrado | null;
+}
+
+export interface DecisionTomada {
+  empleadoId: number;
+  nombre: string;
+  decision: DecisionTimbrado;
+  usuario: string;
+  fecha: string;
+  /** El último cálculo ya se hizo con esta decisión. */
+  aplicada: boolean;
+  deposito: number | null;
+  xml: number | null;
 }
 
 export interface AnalisisTimbrado {
@@ -642,6 +688,7 @@ export interface AnalisisTimbrado {
   claves: { clave: number; descripcion: string; grava: boolean; timbra: boolean; recibos: number; total: number }[];
   resumen: { recibos: number; conNoTimbrado: number; totalNoTimbrado: number; negativos: number; resueltos: number; sinSalida: number };
   casos: CasoTimbrado[];
+  decisiones: DecisionTomada[];
 }
 
 /** Resultado de revisar o cargar un archivo de movimientos (CSV o TXT). */

@@ -6,6 +6,7 @@ import type {
   AjusteNeto,
   AjusteQuincena,
   AnalisisTimbrado,
+  DecisionTimbrado,
   ArchivoCapturas,
   Calculo,
   Captura,
@@ -35,6 +36,7 @@ import type {
   ResultadoTablaRang,
   ResumenDispersion,
   SistemaExterno,
+  TablaPorClave,
   TablaReporte,
   Tablero,
   TipoCalculo,
@@ -309,8 +311,17 @@ export class ApiService {
     return this.http.get<AnalisisTimbrado>(`${this.url}/periodos/${periodoId}/timbrado`, { params: { claves: claves.join(',') } });
   }
 
+  /** Qué hacer con quienes su XML saldría negativo; `decision` nula la quita. Vale desde el siguiente cálculo. */
+  decidirTimbrado(periodoId: number, empleadoIds: number[] | 'negativos', decision: DecisionTimbrado | null): Observable<{ cambiados: number }> {
+    return this.http.put<{ cambiados: number }>(`${this.url}/periodos/${periodoId}/timbrado/decisiones`, { empleadoIds, decision });
+  }
+
   dispersion(calculoId: number): Observable<ResumenDispersion> {
     return this.http.get<ResumenDispersion>(`${this.url}/calculos/${calculoId}/dispersion`);
+  }
+
+  buscarPorClave(filtro: Record<string, string | number | undefined>): Observable<TablaPorClave> {
+    return this.http.get<TablaPorClave>(`${this.url}/busqueda-claves`, { params: sinVacios(filtro) as Record<string, string> });
   }
 
   /** Archivos: PDF, Excel o el layout del banco. */

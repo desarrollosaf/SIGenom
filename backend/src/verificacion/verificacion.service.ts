@@ -204,7 +204,7 @@ export class VerificacionService {
       clave: 'xml_negativo',
       titulo: 'El XML saldría negativo',
       descripcion:
-        'Tienen una percepción que no se timbra y sus descuentos sí: en el XML los descuentos superan a las percepciones y el SAT lo rechaza. Así no se puede cerrar la quincena.',
+        'Tienen una percepción que no se timbra y sus descuentos sí: en el XML los descuentos superan a las percepciones y el SAT lo rechaza. Así no se puede cerrar la quincena. Abajo, en "Qué hacer con cada persona", el administrador decide.',
       severidad: 'error' as const,
       legado: 'CFDI de nómina: las deducciones no pueden superar a las percepciones',
     };
@@ -224,7 +224,8 @@ export class VerificacionService {
           `XML ${dinero(c.xmlAntes)} · depósito ${dinero(c.deposito)} · no se timbra: ${lista(c.noTimbrado)} · ` +
           (c.resuelto
             ? `con el reparto saldrían del XML ${lista(c.movidos)} y quedaría en ${dinero(c.xmlDespues)}`
-            : `ni con el reparto alcanza (quedaría en ${dinero(c.xmlDespues)}): hay que timbrar la clave`),
+            : `ni con el reparto alcanza (quedaría en ${dinero(c.xmlDespues)}): hay que timbrar la clave`) +
+          (c.decision ? ' · ya se decidió: falta volver a calcular' : ''),
       })),
     };
   }
