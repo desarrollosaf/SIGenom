@@ -27,11 +27,11 @@ type Quienes = 'todos' | 'adscripcion' | 'nivel';
         </div>
         <div>
           <label class="etiqueta" for="masiva-importe">Importe a cada quien</label>
-          <input id="masiva-importe" class="campo cifra" type="number" min="0.01" step="0.01" placeholder="1500.00" [ngModel]="importe()" (ngModelChange)="importe.set($event); cambio()" />
+          <input id="masiva-importe" class="campo cifra" type="number" min="0.01" step="0.01" placeholder="0.00" [ngModel]="importe()" (ngModelChange)="importe.set($event); cambio()" />
         </div>
         <div class="crece">
           <label class="etiqueta" for="masiva-ref">Referencia</label>
-          <input id="masiva-ref" class="campo" maxlength="80" placeholder="Bono de navidad" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)" />
+          <input id="masiva-ref" class="campo" maxlength="80" placeholder="Opcional, por ejemplo: bono de navidad" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)" />
         </div>
       </div>
 
@@ -71,7 +71,10 @@ type Quienes = 'todos' | 'adscripcion' | 'nivel';
         <label class="casilla"><input type="checkbox" [ngModel]="soloConPago()" (ngModelChange)="soloConPago.set($event); cambio()" />Solo a quien cobra esta quincena</label>
       </div>
 
-      <div><button type="button" class="boton" [disabled]="!listo() || ocupado()" (click)="revisar()">{{ ocupado() && !vista() ? 'Calculando…' : 'Ver cuánto sale' }}</button></div>
+      <div class="acciones">
+        <button type="button" class="boton" [disabled]="!listo() || ocupado()" (click)="revisar()">{{ ocupado() && !vista() ? 'Calculando…' : 'Ver cuánto sale' }}</button>
+        @if (falta(); as f) {<span class="ayuda">{{ f }}</span>}
+      </div>
     </div>
 
     @if (vista(); as v) {
@@ -173,6 +176,14 @@ export class CapturaMasivaPanel {
   protected readonly capturables = computed(() => this.contexto.conceptos().filter((c) => !c.calculado));
   protected readonly clave = computed(() => this.capturables().find((c) => c.id === this.conceptoId()) ?? null);
   protected readonly libres = computed(() => (this.contexto.opciones()?.adscripciones ?? []).filter((a) => !this.adscripciones().includes(a.id)));
+  /** Qué falta llenar para poder ver cuánto sale; así el botón apagado no queda sin explicación. */
+  protected readonly falta = computed(() => {
+    if (!this.clave()) return 'Falta elegir la clave.';
+    if (!((this.importe() ?? 0) > 0)) return 'Falta escribir el importe a cada quien.';
+    if (this.quienes() === 'adscripcion' && !this.adscripciones().length) return 'Falta elegir al menos una adscripción.';
+    if (this.quienes() === 'nivel' && !this.nivelDesde() && !this.nivelHasta()) return 'Falta indicar el nivel.';
+    return null;
+  });
   protected readonly listo = computed(
     () =>
       !!this.clave() &&

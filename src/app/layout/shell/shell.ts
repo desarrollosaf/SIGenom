@@ -55,7 +55,9 @@ const MENU: Grupo[] = [
     titulo: 'Configuración',
     entradas: [
       { ruta: '/catalogos', etiqueta: 'Catálogos', icono: 'catalogos', requiere: 'catalogos' },
+      { ruta: '/arranque-del-anio', etiqueta: 'Arranque del año', icono: 'listo', requiere: 'catalogos' },
       { ruta: '/aumento-salarial', etiqueta: 'Aumento salarial', icono: 'aumento', requiere: 'catalogos' },
+      { ruta: '/homologar-rangos', etiqueta: 'Homologar rangos', icono: 'analisis', requiere: 'catalogos' },
       { ruta: '/usuarios', etiqueta: 'Usuarios', icono: 'usuarios', requiere: 'administrar' },
       { ruta: '/bitacora', etiqueta: 'Bitácora', icono: 'bitacora', requiere: 'administrar' },
     ],

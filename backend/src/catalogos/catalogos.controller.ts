@@ -48,6 +48,25 @@ export class CatalogosController {
     return this.anuales.resumen();
   }
 
+  /** Arranque del año: qué valores ya son los de ese año y cuáles siguen con el anterior. */
+  @Get('arranque')
+  arranque(@Query('anio') anio?: string) {
+    return this.anuales.arranque(anio ? Number(anio) : undefined);
+  }
+
+  @Post('arranque/:anio/:clave/sin-cambio')
+  @Roles(...PUEDEN_OPERAR)
+  @HttpCode(HttpStatus.OK)
+  confirmarSinCambio(@Param('anio') anio: string, @Param('clave') clave: string, @Usuario() usuario: UsuarioActual) {
+    return this.anuales.confirmarSinCambio(Number(anio), clave, true, usuario.usuario);
+  }
+
+  @Delete('arranque/:anio/:clave/sin-cambio')
+  @Roles(...PUEDEN_OPERAR)
+  quitarSinCambio(@Param('anio') anio: string, @Param('clave') clave: string, @Usuario() usuario: UsuarioActual) {
+    return this.anuales.confirmarSinCambio(Number(anio), clave, false, usuario.usuario);
+  }
+
   @Post('anuales/:clave')
   @Roles(...PUEDEN_OPERAR)
   agregarAnual(

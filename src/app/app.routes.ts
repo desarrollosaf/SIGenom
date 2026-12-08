@@ -85,6 +85,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/catalogos/catalogos').then((m) => m.Catalogos),
       },
       {
+        path: 'homologar-rangos',
+        title: t('Homologar rangos'),
+        canActivate: [capacidadGuard('catalogos')],
+        loadComponent: () => import('./features/homologacion/homologacion').then((m) => m.HomologacionPagina),
+      },
+      {
+        path: 'arranque-del-anio',
+        title: t('Arranque del año'),
+        canActivate: [capacidadGuard('catalogos')],
+        loadComponent: () => import('./features/arranque/arranque').then((m) => m.ArranquePagina),
+      },
+      {
         path: 'aumento-salarial',
         title: t('Aumento salarial'),
         canActivate: [capacidadGuard('catalogos')],

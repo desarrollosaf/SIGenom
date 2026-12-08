@@ -12,6 +12,7 @@ import type {
   Captura,
   AjustesExterno,
   DatosMasiva,
+  ArranqueAnual,
   ConceptoAnual,
   DefinicionCatalogo,
   RenglonAnual,
@@ -19,6 +20,7 @@ import type {
   Diagnostico,
   EmpleadoResumen,
   EstadoFotos,
+  Homologacion,
   FichaEmpleado,
   ImpactoMovimiento,
   MasivaHecha,
@@ -82,6 +84,15 @@ export class ApiService {
 
   anuales(): Observable<ConceptoAnual[]> {
     return this.http.get<ConceptoAnual[]>(`${this.url}/catalogos/anuales`);
+  }
+
+  arranque(anio?: number): Observable<ArranqueAnual> {
+    return this.http.get<ArranqueAnual>(`${this.url}/catalogos/arranque`, { params: sinVacios({ anio }) });
+  }
+
+  confirmarSinCambio(anio: number, clave: string, confirmar: boolean): Observable<ArranqueAnual> {
+    const ruta = `${this.url}/catalogos/arranque/${anio}/${clave}/sin-cambio`;
+    return confirmar ? this.http.post<ArranqueAnual>(ruta, {}) : this.http.delete<ArranqueAnual>(ruta);
   }
 
   agregarAnual(clave: string, datos: { vigencia: string; valor?: number; renglones?: RenglonAnual[] }): Observable<unknown> {
@@ -335,6 +346,10 @@ export class ApiService {
 
   buscarPorClave(filtro: Record<string, string | number | undefined>): Observable<TablaPorClave> {
     return this.http.get<TablaPorClave>(`${this.url}/busqueda-claves`, { params: sinVacios(filtro) as Record<string, string> });
+  }
+
+  homologacion(filtro: Record<string, string | number | undefined>): Observable<Homologacion> {
+    return this.http.get<Homologacion>(`${this.url}/homologacion`, { params: sinVacios(filtro) as Record<string, string> });
   }
 
   /** Archivos: PDF, Excel o el layout del banco. */

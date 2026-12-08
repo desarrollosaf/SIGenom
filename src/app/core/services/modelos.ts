@@ -88,6 +88,57 @@ export interface PeriodoDetalle extends Periodo {
   calculos: Calculo[];
 }
 
+export interface GrupoHomologado {
+  rango: number;
+  personas: number;
+  importe: number;
+  minimoHoy: number;
+  maximoHoy: number;
+  costoHoy: number;
+  costoPropuesto: number;
+  diferencia: number;
+  suben: number;
+  bajan: number;
+}
+
+export interface NivelHomologado {
+  nivel: number;
+  personas: number;
+  rangosHoy: number;
+  /** De qué niveles de hoy viene la gente de este nivel. */
+  deNivel: number;
+  aNivel: number;
+  /** Nómina que va aparte en este nivel (los diputados), si es el caso. */
+  aparte?: string | null;
+  importesDistintos: number;
+  rangos: number;
+  costoHoy: number;
+  costoPropuesto: number;
+  diferencia: number;
+  suben: number;
+  bajan: number;
+  grupos: GrupoHomologado[];
+}
+
+/** Simulación de quitar una clave y pasarla al tabulador con más rangos. Importes por quincena. */
+export interface Homologacion {
+  quincena: string;
+  claves: { id: number; clave: number; nombre: string }[];
+  regla: 'nadie-baja' | 'mismo-costo' | 'nadie-cambia';
+  /** `rangos`: más rangos en cada nivel de hoy. `niveles`: rangos fijos por nivel y más niveles. */
+  estructura: 'rangos' | 'niveles';
+  resumen: {
+    nivelesHoy: number; niveles: number; deUno: number;
+    personas: number; conClave: number; costoClave: number; costoHoy: number; costoPropuesto: number; diferencia: number;
+    suben: number; bajan: number; rangosHoy: number; rangos: number; importesDistintos: number;
+  };
+  niveles: NivelHomologado[];
+  personas: {
+    empleadoId: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; nomina?: string; tabulador: number; clave: number;
+    hoy: number; nivelNuevo: number; rangoNuevo: number; propuesto: number; diferencia: number;
+  }[];
+}
+
 export interface EstadoFotos {
   enCurso: boolean;
   conFoto: number;
@@ -663,6 +714,34 @@ export interface ConceptoAnual {
   vigente: VersionAnual | null;
   futuro: VersionAnual[];
   historial: VersionAnual[];
+}
+
+/** Un valor anual visto para el arranque de un año: cuál se usaría y si ya es el de ese año. */
+export interface ValorArranque {
+  clave: string;
+  titulo: string;
+  tipo: 'parametro' | 'isr' | 'subsidio' | 'tabulador';
+  unidad?: string;
+  quien: string;
+  uso: string;
+  estado: 'listo' | 'falta' | 'confirmar' | 'sin-cambio' | 'despues';
+  confirmable: boolean;
+  /** Fecha en que la nómina ya lo necesita. */
+  necesita: string;
+  cuando: string;
+  version: { desde: string; valor?: number; resumen?: string } | null;
+  confirmadoPor: string | null;
+  confirmadoEl: string | null;
+}
+
+export interface ArranqueAnual {
+  anio: number;
+  hoy: string;
+  anios: number[];
+  resumen: { faltan: number; porConfirmar: number; listos: number };
+  valores: ValorArranque[];
+  nominas: { clave: string; nombre: string; anio: number; quincena: number; estado: string; abiertasDelAnio: number; porCerrar: number }[];
+  estables: { clave: string; descripcion: string; valor: number; desde: string }[];
 }
 
 /** Lo que el administrador decide para alguien cuyo XML saldría negativo. */
