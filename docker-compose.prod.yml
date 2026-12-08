@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: DockerFile
       args:
-        BASE_HREF: /nomina/
+        BASE_HREF: /genom/
     container_name: sigenom-frontend
     ports:
       - "8081:80"
