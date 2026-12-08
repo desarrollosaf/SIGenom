@@ -168,5 +168,5 @@ docker compose -f docker-compose.prod.yml exec backend npm run migrate
 docker compose -f docker-compose.prod.yml exec backend npm run seed   # con SEED_DATOS_EJEMPLO=false
 ```
 
-La imagen del frontend se compila para `/nomina/`: el proxy del servidor debe quitar ese prefijo
+La imagen del frontend se compila para `/genom/`: el proxy del servidor debe quitar ese prefijo
 antes de llegar al contenedor (puerto 8081). PostgreSQL va en su propio servidor (`DB_HOST`).

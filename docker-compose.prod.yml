@@ -23,6 +23,9 @@ services:
       - ./backend/.env
     environment:
       REDIS_HOST: redis
+    # Las fotos de empleados se guardan fuera del contenedor para que no se pierdan al reconstruir.
+    volumes:
+      - ./backend/almacen:/app/almacen
     depends_on:
       - redis
     restart: always
