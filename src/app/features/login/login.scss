@@ -155,7 +155,7 @@
   background:
     linear-gradient(rgb(255 255 255 / 0%), var(--fondo) 62%),
     radial-gradient(circle, color-mix(in srgb, var(--fondo) 70%, transparent), var(--fondo)),
-    url('/assets/saf/mural.jpg') 50% 0 / cover no-repeat,
+    url('../../../../public/assets/saf/mural.jpg') 50% 0 / cover no-repeat,
     var(--fondo);
 }
 
