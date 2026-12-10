@@ -24,6 +24,9 @@ export interface PersonaHomologar {
   tabulador: number;
   /** Lo que cobra de la clave en la quincena. */
   clave: number;
+  /** Del tabulador, por separado (quincenal). La gratificación es `tabulador - sueldo - compensacion`. */
+  sueldo?: number;
+  compensacion?: number;
 }
 
 export interface OpcionesHomologar {

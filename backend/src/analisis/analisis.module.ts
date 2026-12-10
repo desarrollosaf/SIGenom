@@ -162,17 +162,20 @@ export class HomologacionService {
             { replacements: { tipo, anio: periodo.anio, quincena: periodo.quincena }, type: QueryTypes.SELECT },
           );
           if (!nomina) return [];
-          return this.db.query<{ id: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; tabulador: string; clave: string; nomina: string }>(
+          return this.db.query<{ id: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; tabulador: string; sueldo_mensual: string; compensacion_mensual: string; clave: string; nomina: string }>(
             `SELECT e.id, concat_ws(' ', e.apellido_paterno, e.apellido_materno, e.nombres) nombre, a.descripcion adscripcion,
                     e.nivel, e.rango, :nomina nomina,
                     COALESCE((SELECT round((t.sueldo_mensual + t.compensacion_mensual + t.gratificacion_mensual) / 2, 2)
                               FROM tabulador t WHERE t.nivel = e.nivel AND t.rango = e.rango AND t.vigencia <= :fecha
                               ORDER BY t.vigencia DESC LIMIT 1), 0) tabulador,
+                    COALESCE(tb.sueldo_mensual, 0) sueldo_mensual, COALESCE(tb.compensacion_mensual, 0) compensacion_mensual,
                     COALESCE((SELECT sum(c.importe) FROM capturas c JOIN conceptos k ON k.id = c.concepto_id
                               WHERE c.periodo_id = :periodoOtra AND c.empleado_id = e.id AND k.clave IN (SELECT clave FROM conceptos WHERE id IN (:conceptoIds))),
                              (SELECT sum(ec.importe) FROM empleado_conceptos ec JOIN conceptos k ON k.id = ec.concepto_id
                               WHERE ec.empleado_id = e.id AND k.clave IN (SELECT clave FROM conceptos WHERE id IN (:conceptoIds))), 0) clave
              FROM empleados e LEFT JOIN adscripciones a ON a.id = e.adscripcion_id
+             LEFT JOIN LATERAL (SELECT t.sueldo_mensual, t.compensacion_mensual FROM tabulador t
+                                WHERE t.nivel = e.nivel AND t.rango = e.rango AND t.vigencia <= :fecha ORDER BY t.vigencia DESC LIMIT 1) tb ON true
              WHERE e.tipo_nomina = :tipo AND e.estado = 'activo'`,
             { replacements: { tipo, nomina: nomina.nombre, periodoOtra: nomina.periodo_id ?? 0, conceptoIds, fecha: periodo.fecha_fin }, type: QueryTypes.SELECT },
           );
@@ -186,15 +189,18 @@ export class HomologacionService {
         { replacements: { conceptoIds, tipo: periodo.tipo_nomina }, type: QueryTypes.SELECT },
       ),
       // Lo que cobra de la clave: lo capturado en la quincena y, si no hay, su clave fija.
-      this.db.query<{ id: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; tabulador: string; clave: string }>(
+      this.db.query<{ id: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; tabulador: string; sueldo_mensual: string; compensacion_mensual: string; clave: string }>(
         `SELECT e.id, concat_ws(' ', e.apellido_paterno, e.apellido_materno, e.nombres) nombre, a.descripcion adscripcion,
                 e.nivel, e.rango,
                 COALESCE((SELECT round((t.sueldo_mensual + t.compensacion_mensual + t.gratificacion_mensual) / 2, 2)
                           FROM tabulador t WHERE t.nivel = e.nivel AND t.rango = e.rango AND t.vigencia <= :fecha
                           ORDER BY t.vigencia DESC LIMIT 1), 0) tabulador,
+                    COALESCE(tb.sueldo_mensual, 0) sueldo_mensual, COALESCE(tb.compensacion_mensual, 0) compensacion_mensual,
                 COALESCE((SELECT sum(c.importe) FROM capturas c WHERE c.periodo_id = :periodoId AND c.empleado_id = e.id AND c.concepto_id IN (:conceptoIds)),
                          (SELECT sum(ec.importe) FROM empleado_conceptos ec WHERE ec.empleado_id = e.id AND ec.concepto_id IN (:conceptoIds)), 0) clave
          FROM empleados e LEFT JOIN adscripciones a ON a.id = e.adscripcion_id
+             LEFT JOIN LATERAL (SELECT t.sueldo_mensual, t.compensacion_mensual FROM tabulador t
+                                WHERE t.nivel = e.nivel AND t.rango = e.rango AND t.vigencia <= :fecha ORDER BY t.vigencia DESC LIMIT 1) tb ON true
          WHERE e.tipo_nomina = :tipo AND e.estado = 'activo'`,
         { replacements: { periodoId, conceptoIds, tipo: periodo.tipo_nomina, fecha: periodo.fecha_fin }, type: QueryTypes.SELECT },
       ),
@@ -204,6 +210,9 @@ export class HomologacionService {
     const personas: PersonaHomologar[] = [...filas.map((f) => ({ ...f, nomina: undefined as string | undefined })), ...extras].map((f) => ({
       empleadoId: f.id, nombre: f.nombre, adscripcion: f.adscripcion, nivel: f.nivel, rango: f.rango, nomina: f.nomina, aparte: !!f.nomina,
       tabulador: Number(f.tabulador), clave: Number(f.clave),
+      // Por separado, para el Excel. La gratificación sale por diferencia para que las tres sumen el tabulador.
+      sueldo: Math.round(Number(f.sueldo_mensual) * 50) / 100,
+      compensacion: Math.round(Number(f.compensacion_mensual) * 50) / 100,
     }));
     return {
       quincena: `Q${String(periodo.quincena).padStart(2, '0')}/${periodo.anio}`,
@@ -230,9 +239,23 @@ export class HomologacionController {
     const r = await this.homologacion.simular(q);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="homologacion-de-rangos.xlsx"');
+    const desaparece = r.claves.map((c) => String(c.clave).padStart(3, '0')).join(' + ');
+    const pesos = (n: number) => Math.round(n * 100) / 100;
+    // La clave que desaparece se suma a la gratificación: sueldo base y compensación quedan como están.
+    const filas = r.personas.map((p) => {
+      const sueldo = p.sueldo ?? 0;
+      const compensacion = p.compensacion ?? 0;
+      return {
+        ...p, sueldo, compensacion, gratificacion: pesos(p.tabulador - sueldo - compensacion),
+        sueldoNuevo: sueldo, compensacionNueva: compensacion, gratificacionNueva: pesos(p.propuesto - sueldo - compensacion),
+      };
+    });
+    type Importe = 'sueldo' | 'compensacion' | 'gratificacion' | 'sueldoNuevo' | 'compensacionNueva' | 'gratificacionNueva';
+    const suma = (campo: Importe) => pesos(filas.reduce((s, f) => s + f[campo], 0));
     res.send(
       await tablaAExcel({
         titulo: 'Homologación de rangos',
+        nota: `Dónde queda el dinero: lo que hoy se paga en la ${desaparece} se suma a la gratificación (012). Sueldo base (001) y compensación (011) no cambian, así que aguinaldo y prima vacacional, que se calculan sobre el sueldo base, quedan igual. Si se mandara a sueldo base, subirían.`,
         subtitulo: `${r.quincena} · ${r.estructura === 'niveles' ? `${r.resumen.niveles} niveles de hasta ${q['rangos'] || 5} rangos · ` : ''}sin ${r.claves.map((c) => String(c.clave).padStart(3, '0')).join(', ')} · ${{ 'nadie-baja': 'nadie baja', 'mismo-costo': 'mismo costo', 'nadie-cambia': 'nadie cambia' }[r.regla]} · importes por quincena`,
         columnas: [
           { clave: 'nombre', titulo: 'Servidor público' },
@@ -242,14 +265,23 @@ export class HomologacionController {
           { clave: 'rango', titulo: 'Rango hoy', tipo: 'numero' },
           { clave: 'nivelNuevo', titulo: 'Nivel propuesto', tipo: 'numero' },
           { clave: 'rangoNuevo', titulo: 'Rango propuesto', tipo: 'numero' },
-          { clave: 'tabulador', titulo: 'Tabulador hoy', tipo: 'dinero' },
-          { clave: 'clave', titulo: 'Clave que desaparece', tipo: 'dinero' },
+          { clave: 'sueldo', titulo: 'Hoy: sueldo base (001)', tipo: 'dinero' },
+          { clave: 'compensacion', titulo: 'Hoy: compensación (011)', tipo: 'dinero' },
+          { clave: 'gratificacion', titulo: 'Hoy: gratificación (012)', tipo: 'dinero' },
+          { clave: 'clave', titulo: `Hoy: ${desaparece} (desaparece)`, tipo: 'dinero' },
           { clave: 'hoy', titulo: 'Cobra hoy', tipo: 'dinero' },
+          { clave: 'sueldoNuevo', titulo: 'Propuesto: sueldo base (001)', tipo: 'dinero' },
+          { clave: 'compensacionNueva', titulo: 'Propuesto: compensación (011)', tipo: 'dinero' },
+          { clave: 'gratificacionNueva', titulo: 'Propuesto: gratificación (012)', tipo: 'dinero' },
           { clave: 'propuesto', titulo: 'Cobraría', tipo: 'dinero' },
           { clave: 'diferencia', titulo: 'Diferencia', tipo: 'dinero' },
         ],
-        filas: r.personas.map((p) => ({ ...p })),
-        totales: { tabulador: r.resumen.costoHoy - r.resumen.costoClave, clave: r.resumen.costoClave, hoy: r.resumen.costoHoy, propuesto: r.resumen.costoPropuesto, diferencia: r.resumen.diferencia },
+        filas,
+        totales: {
+          sueldo: suma('sueldo'), compensacion: suma('compensacion'), gratificacion: suma('gratificacion'), clave: r.resumen.costoClave, hoy: r.resumen.costoHoy,
+          sueldoNuevo: suma('sueldoNuevo'), compensacionNueva: suma('compensacionNueva'), gratificacionNueva: suma('gratificacionNueva'),
+          propuesto: r.resumen.costoPropuesto, diferencia: r.resumen.diferencia,
+        },
       }),
     );
   }

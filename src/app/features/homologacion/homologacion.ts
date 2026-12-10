@@ -224,7 +224,7 @@ const NOMINA_DIPUTADOS = 'D';
                                     @for (p of personasDe(n.nivel, g.rango); track p.empleadoId) {
                                       <li>
                                         <a [routerLink]="['/empleados', p.empleadoId]">{{ p.nombre }}</a>
-                                        <small class="tenue">{{ p.nomina ? p.nomina + ' · ' : '' }}{{ p.adscripcion }} · hoy {{ p.nivel }}-{{ p.rango }}</small>
+                                        <small class="tenue">{{ p.nomina ? p.nomina + ' · ' : '' }}{{ p.adscripcion }} · hoy {{ p.nivel }}-{{ p.rango }} · tabulador {{ p.tabulador | moneda }} + clave {{ p.clave | moneda }}</small>
                                         <span class="cifra">{{ p.hoy | moneda }} → {{ p.propuesto | moneda }}</span>
                                         <span class="cifra dif" [class.sube]="p.diferencia > 0" [class.baja]="p.diferencia < 0">{{ p.diferencia > 0 ? '+' : '' }}{{ p.diferencia | moneda }}</span>
                                       </li>
@@ -301,7 +301,7 @@ const NOMINA_DIPUTADOS = 'D';
     .gente li:last-child { border-bottom: 0; }
     .gente a { color: var(--tinta); font-weight: 500; text-decoration: none; }
     .gente a:hover { color: var(--acento); text-decoration: underline; }
-    .gente small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gente small { overflow-wrap: anywhere; }
     .dif { text-align: right; }
     .nota { margin-top: 12px; }
     .cargando { display: flex; align-items: center; gap: 8px; margin-top: 18px; }

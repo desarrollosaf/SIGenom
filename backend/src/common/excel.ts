@@ -9,6 +9,8 @@ export interface ColumnaTabla {
 export interface TablaReporte {
   titulo: string;
   subtitulo?: string;
+  /** Renglón de explicación, debajo del subtítulo. */
+  nota?: string;
   columnas: ColumnaTabla[];
   filas: Record<string, unknown>[];
   totales?: Record<string, number>;
@@ -22,6 +24,7 @@ export async function tablaAExcel(tabla: TablaReporte): Promise<Buffer> {
 
   hoja.addRow([tabla.titulo]).font = { bold: true, size: 14 };
   if (tabla.subtitulo) hoja.addRow([tabla.subtitulo]).font = { color: { argb: 'FF666666' } };
+  if (tabla.nota) hoja.addRow([tabla.nota]).font = { italic: true, color: { argb: 'FF444444' } };
   hoja.addRow([]);
 
   const encabezado = hoja.addRow(tabla.columnas.map((c) => c.titulo));
@@ -42,7 +45,7 @@ export async function tablaAExcel(tabla: TablaReporte): Promise<Buffer> {
 
   tabla.columnas.forEach((c, i) => {
     const columna = hoja.getColumn(i + 1);
-    columna.width = c.tipo === 'dinero' ? 16 : Math.min(48, Math.max(10, c.titulo.length + 4));
+    columna.width = c.tipo === 'dinero' ? Math.max(16, c.titulo.length + 2) : Math.min(48, Math.max(10, c.titulo.length + 4));
     if (c.tipo === 'dinero') columna.numFmt = '"$"#,##0.00';
   });
 
