@@ -116,13 +116,33 @@ describe('calcularRecibo', () => {
     expect(r.lineas.find((l) => l.conceptoId === 51)).toBeUndefined();
   });
 
-  it('descuenta pensión alimenticia como porcentaje del neto', () => {
+  it('descuenta pensión alimenticia como porcentaje de lo que queda tras ISR y cuotas', () => {
     const r = calcularRecibo(
       { ...base, fijos: [], descuentosPlazo: [{ conceptoId: 80, importeQuincenal: 0, porcentaje: 30 }] },
       tablas,
     );
-    // Neto antes de pensión: 6000 - 522.48 - 277.50 = 5200.02; 30 % = 1560.01
+    // 6000 - 522.48 de ISR - 277.50 de cuotas = 5200.02; 30 % = 1560.01
     expect(r.lineas.find((l) => l.conceptoId === 80)?.importe).toBe(1560.01);
+    expect(r.pensiones[0]).toMatchObject({ base: 5200.02, porcentaje: 30, importe: 1560.01, capturada: false });
+  });
+
+  it('la pensión no baja por préstamos y suma la cantidad fija', () => {
+    const sin = calcularRecibo({ ...base, fijos: [], descuentosPlazo: [{ conceptoId: 80, importeQuincenal: 0, porcentaje: 30 }] }, tablas);
+    const con = calcularRecibo(
+      { ...base, fijos: [], capturas: [{ conceptoId: 70, importe: 1000 }], descuentosPlazo: [{ conceptoId: 80, importeQuincenal: 200, porcentaje: 30 }] },
+      tablas,
+    );
+    const pension = (r: typeof sin) => r.lineas.find((l) => l.conceptoId === 80)!.importe;
+    expect(pension(con)).toBe(Math.round((pension(sin) + 200) * 100) / 100);
+  });
+
+  it('si la quincena trae la pensión capturada, vale esa y no se cobra dos veces', () => {
+    const r = calcularRecibo(
+      { ...base, fijos: [], capturas: [{ conceptoId: 80, importe: 900 }], descuentosPlazo: [{ conceptoId: 80, importeQuincenal: 0, porcentaje: 30 }] },
+      tablas,
+    );
+    expect(r.lineas.find((l) => l.conceptoId === 80)?.importe).toBe(900);
+    expect(r.pensiones[0]).toMatchObject({ capturada: true, importe: 900 });
   });
 
   it('avisa del neto negativo', () => {

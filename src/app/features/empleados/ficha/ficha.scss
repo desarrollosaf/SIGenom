@@ -184,3 +184,11 @@
 .cuenta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-top: 12px; color: var(--apagado); }
 .cuenta strong { color: var(--tinta); font-variant-numeric: tabular-nums; }
 .motivo { max-width: 46ch; white-space: normal; }
+
+.pension { margin-bottom: 20px; border-left: 3px solid var(--ambar); }
+.pension-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px; }
+.pension-pct { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cuenta-pension { max-width: 560px; margin-top: 12px; font-size: .875rem; }
+.cuenta-pension > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.cuenta-pension .corte { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--linea); }
+.cuenta-pension .total { font-weight: 600; }

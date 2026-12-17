@@ -77,6 +77,17 @@ export class FichaEmpleadoPagina {
   });
   protected readonly deducciones = computed(() => this.conceptos().filter((c) => c.naturaleza === 'D'));
 
+  /** Sus pensiones alimenticias vigentes registradas con porcentaje. */
+  protected readonly pensionesRegistradas = computed(() => (this.ficha()?.descuentosPlazo ?? []).filter((d) => d.activo && d.porcentaje));
+  /** La clave de pensión alimenticia de su nómina (502 o 602). */
+  protected readonly conceptoPension = computed(() => this.conceptos().find((c) => c.naturaleza === 'D' && /^PENSION ALIMENTICIA/i.test(c.nombre)) ?? null);
+
+  /** Abre el registro de la pensión con su clave y, si se conoce, el porcentaje que se le venía descontando. */
+  protected nuevaPension(porcentaje: number | null): void {
+    this.descuento = { ...this.descuentoVacio(), conceptoId: this.conceptoPension()?.id ?? null, porcentaje };
+    this.cajon.set('descuento');
+  }
+
   protected suma(lineas: LineaDisparo[], naturaleza: 'P' | 'D'): number {
     return lineas.filter((l) => l.naturaleza === naturaleza).reduce((s, l) => s + Math.round(l.importe * 100), 0) / 100;
   }

@@ -271,6 +271,14 @@ export interface QuincenaEmpleado {
   totalDeducciones: number;
   neto: number;
   observaciones: string[];
+  /** Cómo salió cada pensión alimenticia por porcentaje. */
+  pensiones: {
+    conceptoId: number; percepciones: number; noCuentan: number; isrYCuotas: number; base: number; porcentaje: number; fija: number; importe: number;
+    /** La quincena ya la trae capturada: vale esa. */
+    capturada: boolean;
+  }[];
+  /** Lo último que le descontó el sistema anterior y a qué porcentaje equivale. */
+  pensionPagada: { quincena: string; importe: number; porcentaje: number; cerrado: boolean } | null;
   /** Si su quincena se paga en dos disparos: los dos depósitos y lo que se cobra en ambos. */
   disparos: {
     mando: boolean;

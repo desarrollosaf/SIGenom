@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { InjectConnection, InjectModel } from '@nestjs/sequelize';
+import { Op, QueryTypes, Sequelize } from 'sequelize';
 import { hoyMexico, nombreQuincena } from '../common/fechas';
 import { EntradaService } from '../common/entrada.service';
 import { TablasService } from '../common/tablas.service';
@@ -24,11 +24,34 @@ export class QuincenaEmpleadoService {
   constructor(
     private readonly tablas: TablasService,
     private readonly entrada: EntradaService,
+    @InjectConnection() private readonly db: Sequelize,
     @InjectModel(Empleado) private readonly empleados: typeof Empleado,
     @InjectModel(Periodo) private readonly periodos: typeof Periodo,
     @InjectModel(Captura) private readonly capturas: typeof Captura,
     @InjectModel(MovimientoPersonal) private readonly movimientos: typeof MovimientoPersonal,
   ) {}
+
+  /**
+   * La última pensión alimenticia que le descontó el sistema anterior y a qué porcentaje equivale
+   * con su fórmula. Sirve de guía para registrar el porcentaje; no registra nada.
+   */
+  private async pensionPagada(id: number) {
+    const [fila] = await this.db.query<{ anio: number; quincena: number; pension: number; base: number }>(
+      `SELECT p.anio, p.quincena, sum(rc.importe) FILTER (WHERE rc.clave IN (502, 602))::float pension,
+         (sum(rc.importe) FILTER (WHERE rc.naturaleza = 'P' AND NOT (rc.clave BETWEEN 60 AND 69 OR rc.clave BETWEEN 160 AND 169 OR rc.clave = 417))
+          - coalesce(sum(rc.importe) FILTER (WHERE rc.clave IN (:legales)), 0))::float base
+       FROM recibos r JOIN calculos c ON c.id = r.calculo_id JOIN periodos p ON p.id = c.periodo_id JOIN recibo_conceptos rc ON rc.recibo_id = r.id
+       WHERE r.empleado_id = :id AND c.tipo = 'legado' AND c.estado = 'terminado' AND c.error IS NULL
+       GROUP BY p.anio, p.quincena HAVING sum(rc.importe) FILTER (WHERE rc.clave IN (502, 602)) > 0
+       ORDER BY p.anio DESC, p.quincena DESC LIMIT 1`,
+      { replacements: { id, legales: ISR_Y_CUOTAS }, type: QueryTypes.SELECT },
+    );
+    if (!fila || fila.base <= 0) return null;
+    const exacto = (100 * fila.pension) / fila.base;
+    const porcentaje = Math.round(exacto * 10) / 10;
+    // Un porcentaje de juzgado es un número cerrado; si no lo es, lo más probable es una cantidad fija.
+    return { quincena: nombreQuincena(fila.anio, fila.quincena), importe: fila.pension, porcentaje, cerrado: Math.abs(exacto - porcentaje) < 0.02 };
+  }
 
   async estimar(id: number) {
     const empleado = await this.empleados.findByPk(id, {
@@ -116,10 +139,15 @@ export class QuincenaEmpleadoService {
       totalDeducciones: resultado.totalDeducciones,
       neto: resultado.neto,
       observaciones: resultado.observaciones,
+      pensiones: resultado.pensiones,
+      pensionPagada: await this.pensionPagada(id),
       disparos: disparos ? enDisparos(resultado, empleado.nivel, disparos, tablas) : null,
     };
   }
 }
+
+/** Claves de ISR y cuotas en lo que pagó el sistema anterior: se restan antes de aplicar el porcentaje de la pensión. */
+const ISR_Y_CUOTAS = [501, 511, 512, 549, 601, 611, 612, 649];
 
 /** Cómo se le deposita si la quincena va en dos disparos: los dos comprobantes y, de lo que se cobra en ambos, por qué. */
 function enDisparos(resultado: ResultadoRecibo, nivel: number, config: ConfigDisparos, tablas: TablasMotor) {

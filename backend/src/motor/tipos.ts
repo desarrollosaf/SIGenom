@@ -98,8 +98,26 @@ export interface ImporteConcepto {
 export interface DescuentoPlazoMotor {
   conceptoId: number;
   importeQuincenal: number;
-  /** Si tiene valor, se descuenta este porcentaje del neto antes del descuento (pensión alimenticia). */
+  /**
+   * Pensión alimenticia: porcentaje de lo que cobra después de ISR y cuotas de ISSEMYM y SCI. Si
+   * además hay importe quincenal, se suma como cantidad fija.
+   */
   porcentaje: number | null;
+}
+
+/** Cómo salió una pensión por porcentaje, para enseñarlo. */
+export interface CuentaPension {
+  conceptoId: number;
+  percepciones: number;
+  /** Percepciones que no cuentan para la pensión (claves 60 a 69, 160 a 169 y 417). */
+  noCuentan: number;
+  isrYCuotas: number;
+  base: number;
+  porcentaje: number;
+  fija: number;
+  importe: number;
+  /** La quincena ya trae la pensión capturada: vale esa y el porcentaje no se aplica. */
+  capturada: boolean;
 }
 
 /** Lo que se decidió para una persona cuyo XML saldría negativo. Ver motor/timbrado.ts. */
@@ -151,4 +169,5 @@ export interface ResultadoRecibo {
   totalDeducciones: number;
   neto: number;
   observaciones: string[];
+  pensiones: CuentaPension[];
 }

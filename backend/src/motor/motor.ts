@@ -7,8 +7,7 @@ import type {
   EmpleadoMotor,
   LineaRecibo,
   ResultadoRecibo,
-  TablasMotor,
-} from './tipos';
+  TablasMotor, CuentaPension } from './tipos';
 
 /** ISR del retroactivo por alta o reingreso, que se calcula aparte (601). */
 const CLAVE_ISR_RETRO = 601;
@@ -147,14 +146,26 @@ export function calcularRecibo(empleado: EmpleadoMotor, tablas: TablasMotor): Re
   }
 
   // --- Descuentos a plazo y pensiones ----------------------------------------------------------
+  // La pensión por porcentaje va como en el sistema anterior (1CAL-N-P.W): sobre las percepciones,
+  // menos las que no cuentan, menos ISR y cuotas; los demás descuentos no la reducen. La cantidad
+  // fija, si hay, se suma.
+  const pensiones: CuentaPension[] = [];
+  const percepcionesPension = sumar(lineas, 'P');
+  const noCuentan = lineas.filter((l) => l.concepto.naturaleza === 'P' && fueraDePension(l.concepto.clave)).reduce((s, l) => s + l.centavos, 0);
+  const isrYCuotas = lineas.filter((l) => l.concepto.naturaleza === 'D' && l.concepto.calculado).reduce((s, l) => s + l.centavos, 0);
   for (const descuento of empleado.descuentosPlazo) {
     const concepto = porId(descuento.conceptoId);
     if (!concepto) continue;
     let centavos = aCentavos(descuento.importeQuincenal);
     if (descuento.porcentaje) {
-      const percepciones = sumar(lineas, 'P');
-      const deducciones = sumar(lineas, 'D');
-      centavos = porTasa(Math.max(0, percepciones - deducciones), descuento.porcentaje / 100);
+      const fija = centavos;
+      const base = Math.max(0, percepcionesPension - noCuentan - isrYCuotas);
+      const yaCapturada = lineas.filter((l) => l.concepto.id === concepto.id).reduce((s, l) => s + l.centavos, 0);
+      centavos = yaCapturada ? 0 : porTasa(base, descuento.porcentaje / 100) + fija;
+      pensiones.push({
+        conceptoId: concepto.id, percepciones: aPesos(percepcionesPension), noCuentan: aPesos(noCuentan), isrYCuotas: aPesos(isrYCuotas), base: aPesos(base),
+        porcentaje: descuento.porcentaje, fija: aPesos(fija), importe: aPesos(yaCapturada || centavos), capturada: yaCapturada !== 0,
+      });
     }
     agregar(concepto, centavos);
   }
@@ -248,8 +259,12 @@ export function calcularRecibo(empleado: EmpleadoMotor, tablas: TablasMotor): Re
     totalDeducciones: aPesos(totalDeducciones),
     neto: aPesos(neto),
     observaciones,
+    pensiones,
   };
 }
+
+/** Percepciones que el sistema anterior deja fuera de la base de la pensión alimenticia. */
+const fueraDePension = (clave: number) => (clave >= 60 && clave <= 69) || (clave >= 160 && clave <= 169) || clave === 417;
 
 function sumar(lineas: Linea[], naturaleza: 'P' | 'D'): number {
   return lineas

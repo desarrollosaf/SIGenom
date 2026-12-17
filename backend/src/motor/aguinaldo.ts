@@ -141,6 +141,7 @@ export function calcularAguinaldo(e: EntradaAguinaldo, r: ReglasAguinaldo): Resu
   if (neto < 0) observaciones.push('Neto negativo: las deducciones superan a las percepciones.');
 
   return {
+    pensiones: [],
     lineas,
     dias: 0,
     baseIsr: aPesos(gAguinaldo + gPrima),

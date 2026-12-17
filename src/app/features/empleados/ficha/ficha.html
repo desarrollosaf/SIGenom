@@ -97,6 +97,53 @@
 
       @case ('conceptos') {
         @if (quincena(); as q) {
+          @if (q.pensiones.length || q.pensionPagada || pensionesRegistradas().length) {
+            <section class="tarjeta con-relleno pension">
+              <div class="cabeza-seccion">
+                <div>
+                  <h2 class="titulo-chico">Pensión alimenticia</h2>
+                  <p class="apagado chico">Se descuenta un porcentaje de lo que cobra después de ISR y cuotas de ISSEMYM. Sus préstamos y demás descuentos no la reducen.</p>
+                </div>
+                @if (puede() && !pensionesRegistradas().length && conceptoPension()) {
+                  <button type="button" class="boton chico" (click)="nuevaPension(q.pensionPagada?.cerrado ? q.pensionPagada!.porcentaje : null)"><app-icono nombre="mas" [tamano]="15" />Registrar su porcentaje</button>
+                }
+              </div>
+              @for (d of pensionesRegistradas(); track d.id) {
+                <div class="pension-fila">
+                  <span class="pension-pct">{{ d.porcentaje }} %</span>
+                  <span>{{ d.concepto.clave }} {{ d.concepto.nombre }}@if (d.importeQuincenal > 0) { · más {{ d.importeQuincenal | moneda }} fijos}@if (d.beneficiario) {<span class="tenue"> · para {{ d.beneficiario }}</span>}</span>
+                  @if (puede()) {<button type="button" class="boton chico fantasma" (click)="abrirDescuento(d)">Cambiar</button>}
+                </div>
+              }
+              @for (p of q.pensiones; track $index) {
+                <div class="cuenta-pension">
+                  <div><span>Percepciones</span><span class="cifra">{{ p.percepciones | moneda }}</span></div>
+                  @if (p.noCuentan) {<div><span>Menos percepciones que no cuentan para la pensión</span><span class="cifra negativo">-{{ p.noCuentan | moneda }}</span></div>}
+                  <div><span>Menos ISR y cuotas de ISSEMYM</span><span class="cifra negativo">-{{ p.isrYCuotas | moneda }}</span></div>
+                  <div class="corte"><span>Queda para calcular la pensión</span><span class="cifra">{{ p.base | moneda }}</span></div>
+                  <div><span>Por {{ p.porcentaje }} %</span><span class="cifra">{{ p.base * p.porcentaje / 100 | moneda }}</span></div>
+                  @if (p.fija) {<div><span>Más cantidad fija</span><span class="cifra">{{ p.fija | moneda }}</span></div>}
+                  @if (p.capturada) {
+                    <div class="corte total"><span>Se le descuenta en esta quincena (lo que cobró el sistema anterior)</span><span class="cifra">{{ p.importe | moneda }}</span></div>
+                  } @else {
+                    <div class="corte total"><span>Pensión de la quincena</span><span class="cifra">{{ p.importe | moneda }}</span></div>
+                  }
+                </div>
+                @if (p.capturada) {<p class="nota chico" style="margin-top: 10px"><span>Esta quincena ya trae la pensión que cobró el sistema anterior, y es la que vale para no cobrarla dos veces. El porcentaje se aplica solo en las quincenas nuevas.</span></p>}
+              }
+              @if (!pensionesRegistradas().length) {
+                @if (q.pensionPagada; as a) {
+                  <p class="nota ambar chico" style="margin-top: 10px"><span>
+                    Todavía no tiene porcentaje registrado: se le descuenta lo mismo que cobró el sistema anterior, aunque cambie lo que gana.
+                    En la {{ a.quincena }} fueron <strong>{{ a.importe | moneda }}</strong>@if (a.cerrado) {, que es el <strong>{{ a.porcentaje }} %</strong>. Confírmalo con el oficio del juzgado antes de registrarlo.} @else {. No corresponde a un porcentaje cerrado ({{ a.porcentaje }} %): puede ser una cantidad fija. Revisa el oficio del juzgado.}
+                  </span></p>
+                } @else {
+                  <p class="tenue chico" style="margin-top: 10px">No tiene pensión alimenticia.</p>
+                }
+              }
+            </section>
+          }
+
           <div class="cabeza-seccion" style="margin-bottom: 10px">
             <div>
               <h2 class="titulo-chico">Su quincena completa</h2>
@@ -304,7 +351,7 @@
               @for (d of f.descuentosPlazo; track d.id) {
                 <tr [class.clic]="puede()" (click)="puede() && abrirDescuento(d)">
                   <td><span class="principal">{{ d.concepto.nombre }}</span><span class="sub">Clave {{ d.concepto.clave }}</span></td>
-                  <td class="der cifra">{{ d.porcentaje ? d.porcentaje + ' % del neto' : (d.importeQuincenal | moneda) }}</td>
+                  <td class="der cifra">{{ d.porcentaje ? d.porcentaje + ' % tras ISR y cuotas' + (d.importeQuincenal > 0 ? ' + ' + (d.importeQuincenal | moneda) : '') : (d.importeQuincenal | moneda) }}</td>
                   <td class="der mono">{{ d.quincenasPendientes ?? 'Indefinido' }}</td>
                   <td>{{ d.beneficiario ?? '—' }}</td>
                   <td><span class="insignia" [class.verde]="d.activo">{{ d.activo ? 'Vigente' : 'Terminado' }}</span></td>
@@ -553,9 +600,9 @@
         </div>
         <div><label class="etiqueta">Importe por quincena</label><input class="campo cifra" type="number" step="0.01" [(ngModel)]="descuento.importeQuincenal" /></div>
         <div>
-          <label class="etiqueta">O porcentaje del neto</label>
-          <input class="campo cifra" type="number" step="0.01" [(ngModel)]="descuento.porcentaje" />
-          <p class="ayuda">Para pensiones alimenticias. Si lo llenas, manda sobre el importe.</p>
+          <label class="etiqueta">Porcentaje (pensión alimenticia)</label>
+          <input class="campo cifra" type="number" min="0" max="100" step="0.01" [(ngModel)]="descuento.porcentaje" />
+          <p class="ayuda">Se aplica a lo que cobra después de ISR y cuotas de ISSEMYM. Si además llenas el importe, se suma como cantidad fija.</p>
         </div>
         <div>
           <label class="etiqueta">Quincenas pendientes</label>
