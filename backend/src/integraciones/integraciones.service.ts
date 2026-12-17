@@ -335,14 +335,14 @@ export class IntegracionesService {
       }
       if (a.hacer === 'captura') capturas.push({ conceptoId: a.conceptoId, importe: a.importe });
     }
-    const ctx = await this.entrada.contexto(periodo, 'quincenal');
-    const [{ entrada }] = await this.entrada.entradas(ctx, [emp as unknown as Empleado]);
+    const ctx = await this.entrada.contexto(periodo);
+    const [{ entrada, tablas }] = await this.entrada.entradas(ctx, [emp as unknown as Empleado]);
     entrada.capturas.push(...capturas.map((c) => ({ ...c, gravaIsr: null, timbra: null })));
     if (permisos.length) {
       const sinPermiso = diasPagables({ inicio: periodo.fechaInicio, fin: periodo.fechaFin }, emp, permisos, ctx.tablas.parametros.diasQuincena);
       entrada.dias = Math.min(entrada.dias, sinPermiso);
     }
-    const r = calcularRecibo(entrada, ctx.tablas);
+    const r = calcularRecibo(entrada, tablas);
     // Lo que se capturó en Personal viene por mes: se devuelve para compararlo con la quincena.
     const enPersonal = Array.isArray(m.datos.percepciones)
       ? Math.round((m.datos.percepciones as { importe?: unknown }[]).reduce((s, p) => s + (Number(p.importe) || 0) * 100, 0)) / 100

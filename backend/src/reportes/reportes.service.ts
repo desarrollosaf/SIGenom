@@ -196,7 +196,7 @@ export class ReportesService {
       { replacements: { id: calculoId }, type: QueryTypes.SELECT },
     );
     if (!fila) throw new NotFoundException('El cálculo no existe');
-    const tipo = { prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo', prima_vacacional: 'Prima vacacional', legado: 'Pagado (sistema anterior)' }[fila.tipo] ?? fila.tipo;
+    const tipo = { prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo y prima', prima_vacacional: 'Prima vacacional', legado: 'Pagado (sistema anterior)' }[fila.tipo] ?? fila.tipo;
     return `${fila.nomina} · ${nombreQuincena(fila.anio, fila.quincena)} · ${tipo}`;
   }
 }

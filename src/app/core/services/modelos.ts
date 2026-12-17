@@ -451,6 +451,80 @@ export interface ResumenDispersion {
   sinCuenta: { total: number; importe: number; recibos: ReciboPago[] };
   /** Quienes reciben dos depósitos por decisión del administrador. */
   dosPagos: (ReciboPago & { timbrado: number; noTimbrado: number })[];
+  /** Si la quincena se calculó en dos disparos: cuánto va en cada archivo del banco. */
+  disparos: { primero: { total: number; importe: number }; segundo: { total: number; importe: number } } | null;
+}
+
+/** Cómo se trata una clave en los dos disparos; las cuatro marcas son independientes. */
+export interface MarcaDisparo {
+  segundo: boolean;
+  grava: boolean;
+  timbra: boolean;
+  cotiza: boolean;
+}
+
+export interface ConfigDisparos {
+  nivelMando: number;
+  mandosTodo: boolean;
+  claves: Record<string, MarcaDisparo>;
+  deducciones?: Record<string, DondeDescuento>;
+  agrupar?: number[];
+  /** Número con que sale la clave "Otros". */
+  claveOtros?: number;
+}
+
+/** En qué disparo se cobra un descuento. */
+export type DondeDescuento = 1 | 2 | 'repartir';
+
+export interface LineaDisparo {
+  clave: number;
+  descripcion: string;
+  naturaleza: 'P' | 'D';
+  importe: number;
+  incluye?: number[];
+}
+
+export interface Disparos {
+  periodos: { id: number; anio: number; quincena: number; estado: EstadoPeriodo; conCapturas: boolean }[];
+  periodoId: number;
+  abierta: boolean;
+  /** La base ya tiene dónde guardarlos. */
+  disponible: boolean;
+  guardado: { sustento: string | null; usuario: string; fecha: string } | null;
+  copiadoDe: number | null;
+  config: ConfigDisparos;
+  claves: { clave: number; descripcion: string; personas: number; total: number; catalogo: MarcaDisparo }[];
+  descuentos: { clave: number; descripcion: string; personas: number; total: number; omision: DondeDescuento }[];
+  /** Los descuentos que se enseñan juntos como "Otros". */
+  agrupadas: number[];
+  claveOtros: number;
+}
+
+export interface TotalesDisparos {
+  personas: number;
+  percepciones: number;
+  isr: number;
+  issemym: number;
+  descuentos: number;
+  neto: number;
+  xml: number;
+}
+
+export interface PruebaDisparos {
+  quincena: { anio: number; quincena: number };
+  capturasDe: { anio: number; quincena: number };
+  hoy: TotalesDisparos;
+  con: TotalesDisparos;
+  pagos: { primero: number; segundo: number; conSegundo: number; mandos: number; operativos: number; movidos: number; enUno: number; negativos: number; xmlNegativo: number };
+  personas: {
+    empleadoId: number; nombre: string; nivel: number; rango: number; mando: boolean; isrHoy: number; isr: number; issemym: number;
+    netoHoy: number; neto: number; primero: number; segundo: number; xml: number; avisos: string[];
+    /** Lo que le pagó el sistema anterior en esa quincena. */
+    pagado: number | null;
+    comprobantes?: [LineaDisparo[], LineaDisparo[]];
+  }[];
+  /** Contra lo que pagó el sistema anterior en esa quincena, si lo tiene. */
+  anterior: { hay: boolean; total: number; personas: number; iguales: number; distintas: number; diferencia: number };
 }
 
 export interface ColumnaReporte {
@@ -660,6 +734,31 @@ export interface MovimientoExterno {
   traidoEl: string;
 }
 
+export type PagoAguinaldo = 'abril' | 'diciembre';
+/** `anterior`: como se ha pagado siempre; `retener`: sobre lo que pasa de la parte exenta. */
+export type IsrAguinaldo = 'anterior' | 'retener';
+
+/** Vista previa del aguinaldo y la prima vacacional de toda una nómina. */
+export interface Aguinaldo {
+  anio: number;
+  pago: PagoAguinaldo;
+  isr: IsrAguinaldo;
+  dias: { aguinaldo: number; prima: number };
+  /** En qué quincenas se puede guardar este pago. */
+  quincenas: [number, number];
+  resumen: { personas: number; aguinaldo: number; prima: number; yaCobrado: number; isr: number; pension: number; neto: number; conAvisos: number };
+  /** Si el sistema anterior ya hizo este pago. */
+  comparacion: { quincena: number; pagado: number; iguales: number; total: number } | null;
+  periodos: { id: number; quincena: number }[];
+  guardado: (Calculo & { quincena: number | null }) | null;
+  personas: {
+    empleadoId: number; nombre: string; adscripcion: string | null; nivel: number; rango: number; fechaAlta: string;
+    sueldoDiario: number; diasLaborados: number; diasPeriodo: number; diasPermiso: number;
+    corresponde: number; yaCobrado: number; aguinaldo: number; prima: number; isr: number; pension: number; neto: number;
+    pagado: number | null; observaciones: string[];
+  }[];
+}
+
 export interface RegistroBitacora {
   id: number;
   usuario: string;
@@ -677,7 +776,7 @@ export interface RegistroBitacora {
 export const NOMBRE_CALCULO: Record<TipoCalculo, string> = {
   prenomina: 'Prenómina',
   nomina: 'Nómina',
-  aguinaldo: 'Aguinaldo',
+  aguinaldo: 'Aguinaldo y prima',
   prima_vacacional: 'Prima vacacional',
   legado: 'Pagado (sistema anterior)',
 };

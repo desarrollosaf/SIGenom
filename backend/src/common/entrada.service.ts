@@ -5,16 +5,20 @@ import { TablasService } from './tablas.service';
 import type { Tabulador } from '../database/models/catalogos.models';
 import { Captura, Periodo } from '../database/models/nomina.models';
 import { Empleado, MovimientoPersonal } from '../database/models/personal.models';
-import { diasPagables, ModoCalculo } from '../motor/motor';
+import { type ConfigDisparos, esMando, tablasConDisparos } from '../motor/disparos';
+import { diasPagables } from '../motor/motor';
 import type { DecisionTimbrado, EmpleadoMotor, TablasMotor } from '../motor/tipos';
 
 export interface ContextoCalculo {
   periodo: Periodo;
-  modo: ModoCalculo;
   tablas: TablasMotor;
   tabulador: Map<string, Tabulador>;
   /** Ajustes de claves de la quincena, para la bitácora del cálculo. */
   ajustes: string[];
+  /** Los dos disparos de la quincena, o null si se paga en uno. */
+  disparos: ConfigDisparos | null;
+  /** Las tablas de cada quien: cambian entre mandos y operativos cuando hay dos disparos. */
+  tablasDe: (nivel: number) => TablasMotor;
 }
 
 /**
@@ -29,19 +33,23 @@ export class EntradaService {
     @InjectModel(MovimientoPersonal) private readonly movimientos: typeof MovimientoPersonal,
   ) {}
 
-  async contexto(periodo: Periodo, modo: ModoCalculo): Promise<ContextoCalculo> {
-    const tablas = await this.tablas.paraNomina(periodo.tipoNomina, periodo.fechaFin, modo === 'quincenal' ? undefined : 'Q');
+  /** @param disparos para probar otros disparos sin guardarlos; null, como si no hubiera. */
+  async contexto(periodo: Periodo, disparos?: ConfigDisparos | null): Promise<ContextoCalculo> {
+    const tablas = await this.tablas.paraNomina(periodo.tipoNomina, periodo.fechaFin);
     const ajustes = await this.tablas.aplicarAjustes(tablas, periodo.id);
-    return { periodo, modo, tablas, ajustes, tabulador: await this.tablas.tabuladorVigente(periodo.fechaFin) };
+    const config = disparos === undefined ? ((await this.tablas.disparosDe(periodo.id))?.config ?? null) : disparos;
+    const grupos = config ? tablasConDisparos(tablas, config) : null;
+    const tablasDe = (nivel: number) => (grupos && config ? (esMando(nivel, config) ? grupos.mandos : grupos.operativos) : tablas);
+    return { periodo, tablas, ajustes, disparos: config, tablasDe, tabulador: await this.tablas.tabuladorVigente(periodo.fechaFin) };
   }
 
   /** Los empleados deben traer conceptosFijos y descuentosPlazo activos. */
   async entradas(ctx: ContextoCalculo, empleados: Empleado[]) {
-    const { periodo, modo, tablas, tabulador } = ctx;
+    const { periodo, tablas, tabulador } = ctx;
     const ids = empleados.map((e) => e.id);
     if (!ids.length) return [];
     const [capturas, permisos, primeras] = await Promise.all([
-      modo === 'quincenal' ? this.capturas.findAll({ where: { periodoId: periodo.id, empleadoId: ids } }) : Promise.resolve([] as Captura[]),
+      this.capturas.findAll({ where: { periodoId: periodo.id, empleadoId: ids } }),
       this.movimientos.findAll({
         where: {
           empleadoId: ids,
@@ -51,7 +59,7 @@ export class EntradaService {
           [Op.or]: [{ fechaFin: null }, { fechaFin: { [Op.gte]: periodo.fechaInicio } }],
         },
       }),
-      modo === 'quincenal' ? this.primerasQuincenas(periodo, ids) : Promise.resolve(new Map<number, { baseIsr: number; isr: number }>()),
+      this.primerasQuincenas(periodo, ids),
     ]);
     const agrupar = <T extends { empleadoId: number }>(l: T[]) => {
       const m = new Map<number, T[]>();
@@ -59,7 +67,7 @@ export class EntradaService {
       return m;
     };
     const capturasDe = agrupar(capturas);
-    const decisiones = modo === 'quincenal' ? await this.decisionesTimbrado(periodo.id, ids) : new Map<number, DecisionTimbrado>();
+    const decisiones = await this.decisionesTimbrado(periodo.id, ids);
     const permisosDe = agrupar(permisos);
 
     return empleados.map((empleado) => {
@@ -79,16 +87,12 @@ export class EntradaService {
         ),
         fijos: empleado.conceptosFijos.map((f) => ({ conceptoId: f.conceptoId, importe: f.importe, gravaIsr: f.gravaIsr, timbra: f.timbra })),
         capturas: (capturasDe.get(empleado.id) ?? []).map((c) => ({ conceptoId: c.conceptoId, importe: c.importe, gravaIsr: c.gravaIsr, timbra: c.timbra })),
-        descuentosPlazo:
-          modo === 'quincenal'
-            ? empleado.descuentosPlazo
-                .filter((d) => d.quincenasPendientes === null || d.quincenasPendientes > 0)
-                .map((d) => ({ conceptoId: d.conceptoId, importeQuincenal: d.importeQuincenal, porcentaje: d.porcentaje }))
-            : [],
-        proporcionAnual: proporcionAnual(periodo.anio, empleado),
+        descuentosPlazo: empleado.descuentosPlazo
+          .filter((d) => d.quincenasPendientes === null || d.quincenasPendientes > 0)
+          .map((d) => ({ conceptoId: d.conceptoId, importeQuincenal: d.importeQuincenal, porcentaje: d.porcentaje })),
         timbrado: decisiones.get(empleado.id) ?? null,
       };
-      return { empleado, tab, entrada };
+      return { empleado, tab, entrada, tablas: ctx.tablasDe(empleado.nivel) };
     });
   }
 
@@ -124,16 +128,4 @@ export class EntradaService {
     for (const f of filas) mapa.set(f.empleado_id, { baseIsr: f.base, isr: f.isr });
     return mapa;
   }
-}
-
-/** Parte del año que trabajó el empleado, para aguinaldo proporcional. */
-function proporcionAnual(anio: number, empleado: { fechaAlta: string; fechaBaja: string | null }) {
-  const inicioAnio = `${anio}-01-01`;
-  const finAnio = `${anio}-12-31`;
-  const desde = empleado.fechaAlta > inicioAnio ? empleado.fechaAlta : inicioAnio;
-  const hasta = empleado.fechaBaja && empleado.fechaBaja < finAnio ? empleado.fechaBaja : finAnio;
-  if (desde > hasta) return 0;
-  const dias = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000 + 1;
-  const total = (Date.parse(finAnio) - Date.parse(inicioAnio)) / 86_400_000 + 1;
-  return Math.min(1, dias / total);
 }

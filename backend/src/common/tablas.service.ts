@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import {
   Concepto,
   Parametro,
@@ -9,6 +9,7 @@ import {
   Tabulador,
 } from '../database/models/catalogos.models';
 import { PeriodoConcepto } from '../database/models/nomina.models';
+import type { ConfigDisparos } from '../motor/disparos';
 import { ordenarSubsidio, ordenarTarifa } from '../motor/isr';
 import type {
   ConceptoCalculado,
@@ -23,9 +24,11 @@ export const PARAMETROS: Record<keyof Required<ParametrosMotor>, [string, string
   tasaIssemymSalud: ['0.04625', 'Cuota del trabajador al ISSEMYM por servicios de salud (tasa).'],
   tasaIssemymPension: ['0.061', 'Cuota del trabajador al ISSEMYM al sistema de pensiones (tasa).'],
   topeIssemym: ['0', 'Tope quincenal de la base de cotización ISSEMYM; 0 sin tope.'],
-  diasAguinaldo: ['40', 'Días de sueldo que se pagan de aguinaldo.'],
-  diasPrimaVacacional: ['10', 'Días de vacaciones por periodo, base de la prima vacacional.'],
-  porcentajePrimaVacacional: ['25', 'Porcentaje de prima vacacional.'],
+  diasAguinaldoAnual: ['60', 'Días de sueldo base que se pagan de aguinaldo en el año, entre los dos pagos.'],
+  diasAguinaldoAbril: ['20', 'Días de aguinaldo que se adelantan en abril.'],
+  diasPrimaAnual: ['25', 'Días de sueldo base que se pagan de prima vacacional en el año, entre los dos pagos.'],
+  diasPrimaAbril: ['12.5', 'Días de prima vacacional que se adelantan en abril.'],
+  baseAguinaldoDiputados: ['73816.80', 'Diputados: quincena con que se ha calculado su aguinaldo (2025 y 2026), distinta de la dieta. 0 usa la dieta.'],
   umaDiaria: ['113.14', 'Valor diario de la UMA vigente.'],
   isrMensual: ['0', 'ISR con tarifa mensual: 1 sí, 0 tarifa quincenal.'],
   isrAjusteMensual: ['0', 'En la 2a quincena, ISR del mes menos lo retenido en la 1a: 1 sí, 0 no.'],
@@ -77,10 +80,29 @@ export class TablasService {
     return avisos;
   }
 
-  /** @param forzar 'Q' para pagos que no son la quincena (aguinaldo, prima): van con la tarifa quincenal. */
-  async paraNomina(tipoNomina: string, fecha: string, forzar?: 'Q'): Promise<TablasMotor> {
+  private conDisparos = false;
+
+  /** Si la base ya tiene la tabla de los dos disparos. Sin ella todo se paga en uno, como siempre. */
+  async hayDisparos(): Promise<boolean> {
+    if (this.conDisparos) return true;
+    const [fila] = await this.conceptos.sequelize!.query<{ hay: boolean }>(`SELECT to_regclass('disparos') IS NOT NULL hay`, { type: QueryTypes.SELECT });
+    return (this.conDisparos = fila.hay);
+  }
+
+  /** Los dos disparos guardados para una quincena (motor/disparos.ts), o null si se paga en uno. */
+  async disparosDe(periodoId: number): Promise<{ config: ConfigDisparos; sustento: string | null; usuario: string; fecha: Date } | null> {
+    if (!(await this.hayDisparos())) return null;
+    const [fila] = await this.conceptos.sequelize!.query<{ config: ConfigDisparos; sustento: string | null; usuario: string; fecha: Date }>(
+      'SELECT config, sustento, usuario, updated_at fecha FROM disparos WHERE periodo_id = :periodoId',
+      { replacements: { periodoId }, type: QueryTypes.SELECT },
+    );
+    return fila ?? null;
+  }
+
+  /** @param forzar una tarifa en particular: 'M' para el aguinaldo, que acumula al mes; 'Q' para el análisis. */
+  async paraNomina(tipoNomina: string, fecha: string, forzar?: 'M' | 'Q'): Promise<TablasMotor> {
     const parametros = await this.valoresParametros(fecha);
-    if (forzar === 'Q') parametros.isrMensual = 0;
+    if (forzar) parametros.isrMensual = forzar === 'M' ? 1 : 0;
     const periodicidad = parametros.isrMensual ? 'M' : 'Q';
     const [conceptos, isr, subsidio] = await Promise.all([
       this.conceptos.findAll({ where: { tipoNomina } }),

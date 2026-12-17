@@ -229,7 +229,7 @@ export class ArranquePagina {
 
   protected valorEstable(e: { clave: string; valor: number }): string {
     if (e.clave.startsWith('tasa')) return `${+(e.valor * 100).toFixed(4)} %`;
-    if (e.clave === 'porcentajePrimaVacacional') return `${e.valor} %`;
+    if (e.clave === 'baseAguinaldoDiputados') return e.valor ? `$${e.valor.toLocaleString('es-MX', { minimumFractionDigits: 2 })}` : 'La dieta';
     if (e.clave === 'isrMensual' || e.clave === 'isrAjusteMensual') return e.valor ? 'Sí' : 'No';
     if (e.clave === 'isrMinimo') return `$${e.valor.toFixed(2)}`;
     if (e.clave === 'redondeoIsr') return e.valor === 1 ? 'Al centavo' : `A ${e.valor} centavos`;

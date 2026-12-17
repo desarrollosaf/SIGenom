@@ -4,9 +4,22 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Op, WhereOptions } from 'sequelize';
 import { Calculo, Periodo, Recibo, ReciboConcepto } from '../database/models/nomina.models';
 import { DescuentoPlazo, Empleado, EmpleadoConcepto } from '../database/models/personal.models';
-import { calcularRecibo, ModoCalculo } from '../motor/motor';
-import type { TablasMotor } from '../motor/tipos';
+import type { Tabulador } from '../database/models/catalogos.models';
+import { calcularRecibo } from '../motor/motor';
+import type { ResultadoRecibo, TablasMotor } from '../motor/tipos';
+import { AguinaldoService, type OpcionesAguinaldo } from '../common/aguinaldo.service';
 import { type ContextoCalculo, EntradaService } from '../common/entrada.service';
+
+/** En centavos. */
+type Totales = { p: number; d: number; n: number };
+
+interface ReciboPorGuardar {
+  empleado: Empleado;
+  tab: Tabulador | null;
+  resultado: ResultadoRecibo;
+  /** Con qué se calculó, para enseñarlo después en el recibo. */
+  extra: Record<string, unknown>;
+}
 
 /**
  * Ejecuta un cálculo completo. Lo llama el worker, nunca la API: con miles de empleados tarda, y
@@ -21,6 +34,7 @@ export class CalculoEjecutor {
   constructor(
     config: ConfigService,
     private readonly entrada: EntradaService,
+    private readonly aguinaldo: AguinaldoService,
     @InjectModel(Calculo) private readonly calculos: typeof Calculo,
     @InjectModel(Periodo) private readonly periodos: typeof Periodo,
     @InjectModel(Empleado) private readonly empleados: typeof Empleado,
@@ -38,103 +52,14 @@ export class CalculoEjecutor {
     const calculo = await this.calculos.findByPk(calculoId, { include: [Periodo] });
     if (!calculo || !['en_cola', 'procesando'].includes(calculo.estado)) return;
     const periodo = calculo.periodo;
-    const modo: ModoCalculo = calculo.tipo === 'aguinaldo' || calculo.tipo === 'prima_vacacional' ? calculo.tipo : 'quincenal';
 
     try {
       // Reintento: se borra lo que haya dejado un intento anterior.
       await this.recibos.destroy({ where: { calculoId } });
-      const ctx = await this.entrada.contexto(periodo, modo);
-      const { tablas } = ctx;
-      this.validarTablas(tablas, modo);
-      if (ctx.ajustes.length) this.logger.log(`Cálculo ${calculoId}: ajustes de la quincena: ${ctx.ajustes.join('; ')}.`);
-      // Evidencia: con qué se calculó. Aunque después cambien los catálogos, aquí queda lo que se usó.
-      await calculo.update({ tablas: evidencia(ctx) });
-
-      const where = this.universo(periodo, modo);
-      const total = await this.empleados.count({ where });
-      await calculo.update({ estado: 'procesando', iniciadoEl: new Date(), totalEmpleados: total, procesados: 0, error: null });
-
-      let ultimoId = 0;
-      let procesados = 0;
       const totales = { p: 0, d: 0, n: 0 };
-
-      for (;;) {
-        const lote = await this.empleados.findAll({
-          where: { ...where, id: { [Op.gt]: ultimoId } },
-          include: [
-            { model: EmpleadoConcepto },
-            { model: DescuentoPlazo, where: { activo: true }, required: false },
-          ],
-          order: [['id', 'ASC']],
-          limit: this.lote,
-        });
-        if (lote.length === 0) break;
-        ultimoId = lote[lote.length - 1].id;
-
-        const filas = (await this.entrada.entradas(ctx, lote)).map(({ empleado, tab, entrada }) => {
-          const resultado = calcularRecibo(entrada, tablas, modo);
-          if (!tab) resultado.observaciones.unshift(`Nivel ${empleado.nivel} rango ${empleado.rango} no está en el tabulador.`);
-          if (!empleado.pagoCheque && !empleado.cuentaBancaria) resultado.observaciones.push('Sin cuenta bancaria.');
-          return { empleado, tab, entrada, resultado };
-        });
-
-        await this.recibos.sequelize!.transaction(async (transaction) => {
-          const creados = await this.recibos.bulkCreate(
-            filas.map(({ empleado, tab, entrada, resultado: r }) => ({
-              calculoId,
-              empleadoId: empleado.id,
-              nombre: empleado.nombreCompleto,
-              curp: empleado.curp,
-              rfc: empleado.rfc,
-              adscripcionId: empleado.adscripcionId,
-              puestoClave: empleado.puestoClave,
-              nivel: empleado.nivel,
-              rango: empleado.rango,
-              dias: r.dias,
-              baseIsr: r.baseIsr,
-              baseIssemym: r.baseIssemym,
-              isrCausado: r.isrCausado,
-              subsidio: r.subsidio,
-              totalPercepciones: r.totalPercepciones,
-              totalDeducciones: r.totalDeducciones,
-              neto: r.neto,
-              cuentaBancaria: empleado.cuentaBancaria,
-              pagoCheque: empleado.pagoCheque,
-              observaciones: r.observaciones.length ? r.observaciones : null,
-              datos: {
-                numeroIssemym: empleado.numeroIssemym,
-                sci: empleado.sci,
-                sindicalizado: empleado.sindicalizado,
-                banco: empleado.banco,
-                fechaAlta: empleado.fechaAlta,
-                tabulador: tab
-                  ? { vigencia: tab.vigencia, sueldoMensual: tab.sueldoMensual, compensacionMensual: tab.compensacionMensual, gratificacionMensual: tab.gratificacionMensual }
-                  : null,
-                baseTarifaIsr: r.baseTarifa,
-                primeraQuincena: entrada.primeraQuincena ?? null,
-                baseIssemymRetro: r.baseIssemymRetro,
-              },
-            })),
-            { transaction, returning: ['id', 'empleado_id'] as unknown as true },
-          );
-          const idPorEmpleado = new Map(creados.map((c) => [c.empleadoId, c.id]));
-          await this.conceptosRecibo.bulkCreate(
-            filas.flatMap(({ empleado, resultado }) =>
-              resultado.lineas.map(({ factorIssemym: _, ...l }) => ({ reciboId: idPorEmpleado.get(empleado.id), ...l })),
-            ),
-            { transaction },
-          );
-        });
-
-        for (const { resultado } of filas) {
-          totales.p += Math.round(resultado.totalPercepciones * 100);
-          totales.d += Math.round(resultado.totalDeducciones * 100);
-          totales.n += Math.round(resultado.neto * 100);
-        }
-        procesados += lote.length;
-        await calculo.update({ procesados });
-        await avance?.(total ? Math.round((procesados / total) * 100) : 100);
-      }
+      const opciones = calculo.tablas?.['aguinaldo'] as OpcionesAguinaldo | undefined;
+      if (calculo.tipo === 'aguinaldo' && !opciones) throw new Error('Falta indicar si es el pago de abril o el de diciembre.');
+      const procesados = opciones ? await this.aguinaldoDe(calculo, opciones, totales) : await this.quincenaDe(calculo, totales, avance);
 
       await this.calculos.sequelize!.transaction(async (transaction) => {
         await this.calculos.update(
@@ -169,22 +94,149 @@ export class CalculoEjecutor {
     }
   }
 
-  /** Quiénes entran al cálculo. Quincenal: los que estuvieron de alta algún día de la quincena. */
-  private universo(periodo: Periodo, modo: ModoCalculo): WhereOptions<Empleado> {
-    if (modo === 'quincenal') {
-      return {
-        tipoNomina: periodo.tipoNomina,
-        fechaAlta: { [Op.lte]: periodo.fechaFin },
-        [Op.or]: [{ fechaBaja: null }, { fechaBaja: { [Op.gte]: periodo.fechaInicio } }],
-      };
+  /** La quincena: por lotes, guardando el avance de cada uno. */
+  private async quincenaDe(calculo: Calculo, totales: Totales, avance?: (porcentaje: number) => Promise<void>) {
+    const { id: calculoId, periodo } = calculo;
+    const ctx = await this.entrada.contexto(periodo);
+    const { tablas } = ctx;
+    this.validarTablas(tablas);
+    if (ctx.ajustes.length) this.logger.log(`Cálculo ${calculoId}: ajustes de la quincena: ${ctx.ajustes.join('; ')}.`);
+    // Evidencia: con qué se calculó. Aunque después cambien los catálogos, aquí queda lo que se usó.
+    await calculo.update({ tablas: evidencia(ctx) });
+
+    const where = this.universo(periodo);
+    const total = await this.empleados.count({ where });
+    await calculo.update({ estado: 'procesando', iniciadoEl: new Date(), totalEmpleados: total, procesados: 0, error: null });
+
+    let ultimoId = 0;
+    let procesados = 0;
+
+    for (;;) {
+      const lote = await this.empleados.findAll({
+        where: { ...where, id: { [Op.gt]: ultimoId } },
+        include: [
+          { model: EmpleadoConcepto },
+          { model: DescuentoPlazo, where: { activo: true }, required: false },
+        ],
+        order: [['id', 'ASC']],
+        limit: this.lote,
+      });
+      if (lote.length === 0) break;
+      ultimoId = lote[lote.length - 1].id;
+
+      const filas = (await this.entrada.entradas(ctx, lote)).map(({ empleado, tab, entrada, tablas: suyas }) => {
+        const resultado = calcularRecibo(entrada, suyas);
+        if (!tab) resultado.observaciones.unshift(`Nivel ${empleado.nivel} rango ${empleado.rango} no está en el tabulador.`);
+        if (!empleado.pagoCheque && !empleado.cuentaBancaria) resultado.observaciones.push('Sin cuenta bancaria.');
+        return { empleado, tab, resultado, extra: { primeraQuincena: entrada.primeraQuincena ?? null } };
+      });
+
+      await this.guardar(calculoId, filas, totales);
+      procesados += lote.length;
+      await calculo.update({ procesados });
+      await avance?.(total ? Math.round((procesados / total) * 100) : 100);
     }
-    return { tipoNomina: periodo.tipoNomina, estado: { [Op.ne]: 'baja' } };
+    return procesados;
   }
 
-  private validarTablas(tablas: TablasMotor, modo: ModoCalculo) {
-    const faltan = (modo === 'quincenal' ? (['sueldo', 'isr'] as const) : ([modo, 'isr'] as const)).filter(
-      (c) => !tablas.calculados[c],
-    );
+  /** Guarda los recibos de un lote con sus claves y suma los totales (en centavos). */
+  private async guardar(calculoId: number, filas: ReciboPorGuardar[], totales: Totales) {
+    await this.recibos.sequelize!.transaction(async (transaction) => {
+      const creados = await this.recibos.bulkCreate(
+        filas.map(({ empleado, tab, extra, resultado: r }) => ({
+          calculoId,
+          empleadoId: empleado.id,
+          nombre: empleado.nombreCompleto,
+          curp: empleado.curp,
+          rfc: empleado.rfc,
+          adscripcionId: empleado.adscripcionId,
+          puestoClave: empleado.puestoClave,
+          nivel: empleado.nivel,
+          rango: empleado.rango,
+          dias: r.dias,
+          baseIsr: r.baseIsr,
+          baseIssemym: r.baseIssemym,
+          isrCausado: r.isrCausado,
+          subsidio: r.subsidio,
+          totalPercepciones: r.totalPercepciones,
+          totalDeducciones: r.totalDeducciones,
+          neto: r.neto,
+          cuentaBancaria: empleado.cuentaBancaria,
+          pagoCheque: empleado.pagoCheque,
+          observaciones: r.observaciones.length ? r.observaciones : null,
+          datos: {
+            numeroIssemym: empleado.numeroIssemym,
+            sci: empleado.sci,
+            sindicalizado: empleado.sindicalizado,
+            banco: empleado.banco,
+            fechaAlta: empleado.fechaAlta,
+            tabulador: tab
+              ? { vigencia: tab.vigencia, sueldoMensual: tab.sueldoMensual, compensacionMensual: tab.compensacionMensual, gratificacionMensual: tab.gratificacionMensual }
+              : null,
+            baseTarifaIsr: r.baseTarifa,
+            ...extra,
+            baseIssemymRetro: r.baseIssemymRetro,
+          },
+        })),
+        { transaction, returning: ['id', 'empleado_id'] as unknown as true },
+      );
+      const idPorEmpleado = new Map(creados.map((c) => [c.empleadoId, c.id]));
+      await this.conceptosRecibo.bulkCreate(
+        filas.flatMap(({ empleado, resultado }) =>
+          resultado.lineas.map(({ factorIssemym: _, ...l }) => ({ reciboId: idPorEmpleado.get(empleado.id), ...l })),
+        ),
+        { transaction },
+      );
+    });
+
+    for (const { resultado } of filas) {
+      totales.p += Math.round(resultado.totalPercepciones * 100);
+      totales.d += Math.round(resultado.totalDeducciones * 100);
+      totales.n += Math.round(resultado.neto * 100);
+    }
+  }
+
+  /**
+   * Aguinaldo y prima: toda la nómina de una vez, con el mismo servicio que la vista previa. Solo
+   * quedan los recibos de quien cobra algo.
+   */
+  private async aguinaldoDe(calculo: Calculo, opciones: OpcionesAguinaldo, totales: Totales) {
+    const { periodo } = calculo;
+    const corrida = await this.aguinaldo.calcular(periodo.tipoNomina, periodo.anio, opciones);
+    if (corrida.pagadoAntes) throw new Error('Ese pago ya lo hizo el sistema anterior.');
+    const filas = corrida.personas
+      .filter((x) => x.resultado.totalPercepciones > 0)
+      .map(({ empleado, tab, resultado, fechaAlta, diasPermiso, anticipo }) => ({
+        empleado, tab, resultado,
+        extra: {
+          aguinaldo: {
+            ...opciones, sueldoDiario: resultado.sueldoDiario, cuentaDesde: fechaAlta, diasPermiso, diasLaborados: resultado.diasLaborados,
+            diasPeriodo: resultado.diasPeriodo, corresponde: resultado.corresponde, yaCobrado: anticipo,
+          },
+        },
+      }));
+    await calculo.update({
+      tablas: { ...evidencia({ ...corrida, ajustes: [], disparos: null }), aguinaldo: opciones },
+      estado: 'procesando', iniciadoEl: new Date(), totalEmpleados: filas.length, procesados: 0, error: null,
+    });
+    for (let i = 0; i < filas.length; i += this.lote) {
+      await this.guardar(calculo.id, filas.slice(i, i + this.lote), totales);
+      await calculo.update({ procesados: Math.min(i + this.lote, filas.length) });
+    }
+    return filas.length;
+  }
+
+  /** Quiénes entran a la quincena: los que estuvieron de alta algún día. */
+  private universo(periodo: Periodo): WhereOptions<Empleado> {
+    return {
+      tipoNomina: periodo.tipoNomina,
+      fechaAlta: { [Op.lte]: periodo.fechaFin },
+      [Op.or]: [{ fechaBaja: null }, { fechaBaja: { [Op.gte]: periodo.fechaInicio } }],
+    };
+  }
+
+  private validarTablas(tablas: TablasMotor) {
+    const faltan = (['sueldo', 'isr'] as const).filter((c) => !tablas.calculados[c]);
     if (faltan.length) {
       throw new Error(`Falta indicar en el catálogo de conceptos cuál es: ${faltan.join(', ')}.`);
     }
@@ -192,7 +244,7 @@ export class CalculoEjecutor {
 }
 
 /** Copia de parámetros, tarifas, tabulador y claves usados en el cálculo. */
-function evidencia(ctx: ContextoCalculo): Record<string, unknown> {
+function evidencia(ctx: Pick<ContextoCalculo, 'tablas' | 'tabulador' | 'ajustes' | 'disparos'>): Record<string, unknown> {
   const { tablas } = ctx;
   return {
     parametros: tablas.parametros,
@@ -201,5 +253,6 @@ function evidencia(ctx: ContextoCalculo): Record<string, unknown> {
     tabulador: [...ctx.tabulador.values()].map((t) => [t.vigencia, t.nivel, t.rango, t.sueldoMensual, t.gratificacionMensual, t.compensacionMensual]),
     claves: [...tablas.conceptos.values()].map((c) => [c.clave, c.naturaleza, c.gravaIsr, c.factorIssemym, c.timbra, c.calculado]),
     ajustes: ctx.ajustes,
+    ...(ctx.disparos ? { disparos: ctx.disparos } : {}),
   };
 }

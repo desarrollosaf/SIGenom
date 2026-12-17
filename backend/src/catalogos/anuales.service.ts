@@ -64,8 +64,8 @@ const CONFIRMABLES = new Set<Tipo>(['isr', 'subsidio']);
 
 /** Lo que casi nunca cambia: se enseña para revisarlo una vez, no se pide cada año. */
 const ESTABLES = [
-  'tasaIssemymPension', 'tasaIssemymSalud', 'tasaSci', 'diasAguinaldo', 'diasPrimaVacacional',
-  'porcentajePrimaVacacional', 'isrMensual', 'isrAjusteMensual', 'isrMinimo', 'redondeoIsr', 'diasQuincena',
+  'tasaIssemymPension', 'tasaIssemymSalud', 'tasaSci', 'diasAguinaldoAnual', 'diasAguinaldoAbril',
+  'diasPrimaAnual', 'diasPrimaAbril', 'baseAguinaldoDiputados', 'isrMensual', 'isrAjusteMensual', 'isrMinimo', 'redondeoIsr', 'diasQuincena',
 ];
 
 const QUINCENAS = 24;

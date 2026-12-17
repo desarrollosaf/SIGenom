@@ -148,7 +148,10 @@ dejaron configurables, y hay que confirmarlas contra una quincena real del siste
 - **ISSEMYM.** Tasas (4.625 % salud, 6.1 % pensiones), tope y qué conceptos cotizan (`factor_issemym`)
   están en Catálogos.
 - **Días.** Quincena comercial de 15 días; altas, bajas y permisos proporcionales a días naturales.
-- **Aguinaldo y prima.** 40 días de aguinaldo, 10 de vacaciones al 25 %, exentos 30 y 15 UMA.
+- **Dos disparos** (`motor/disparos.ts`, tabla `disparos`). Por quincena: desde qué nivel es mando (un solo pago, todo timbra y grava) y, para
+  los demás, en qué disparo va cada clave y si grava, se timbra y cotiza. Por omisión, el tabulador en el primero y lo demás en el segundo; las cuotas y la pensión se reparten. Sin renglón, se paga en uno. Guardar algo sin ISR o fuera del XML pide sustento. Las claves que se juntan salen como "Otros" con el número `claveOtros` (600 si no se indica; lo cambia el administrador y no puede ser una clave del catálogo). La pantalla compara cada quincena, y todo el año, contra lo que pagó el sistema anterior (cálculo `legado`).
+- **Aguinaldo y prima** (`motor/aguinaldo.ts`). Al año, 60 días de aguinaldo y 25 de prima sobre el sueldo base; en
+  abril se adelantan 20 y 12.5, y en diciembre se paga el resto con el sueldo vigente. A diputados, en la 138.
 - **Layout Citibanamex.** Portado registro por registro de `1TRA-BAN.W` (218 posiciones por abono).
   Captura en Parámetros el cliente, la sucursal y la cuenta de cargo, y valida un archivo de prueba
   con el banco antes del primer pago.

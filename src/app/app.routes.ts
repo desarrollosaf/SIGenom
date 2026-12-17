@@ -45,6 +45,8 @@ export const routes: Routes = [
       },
       { path: 'captura', title: t('Captura'), loadComponent: () => import('./features/captura/captura').then((m) => m.CapturaPagina) },
       { path: 'calculo', title: t('Cálculo'), loadComponent: () => import('./features/calculo/calculo').then((m) => m.CalculoPagina) },
+      { path: 'disparos', title: t('Dos disparos'), loadComponent: () => import('./features/disparos/disparos').then((m) => m.DisparosPagina) },
+      { path: 'aguinaldo', title: t('Aguinaldo y prima'), loadComponent: () => import('./features/aguinaldo/aguinaldo').then((m) => m.AguinaldoPagina) },
       {
         path: 'verificacion',
         title: t('Verificación'),

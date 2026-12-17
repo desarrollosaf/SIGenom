@@ -15,7 +15,7 @@ import { AjustesQuincena } from './ajustes-quincena';
 
 const POR_PAGINA = 50;
 
-/** Cálculo de prenómina y nómina (1CAL-N-P.W), aguinaldo y prima (1CAL-A-P.W) y revisión de recibos. */
+/** Cálculo de prenómina y nómina (1CAL-N-P.W) y revisión de recibos, también los de aguinaldo. */
 @Component({
   selector: 'app-calculo',
   imports: [FormsModule, RouterLink, Icono, Cajon, Recibo, AjustesQuincena, ...FORMATO],
@@ -54,8 +54,6 @@ export class CalculoPagina {
       icono: 'listo',
       bloqueo: this.hayPrenomina() || this.contexto.periodo()?.estado !== 'captura' ? null : 'Calcula primero la prenómina',
     },
-    { tipo: 'aguinaldo', titulo: 'Aguinaldo', texto: 'Proporcional a los días trabajados en el año; exenta 30 UMA.', icono: 'calendario', bloqueo: null },
-    { tipo: 'prima_vacacional', titulo: 'Prima vacacional', texto: 'Días de vacaciones por el porcentaje de prima; exenta 15 UMA.', icono: 'sol', bloqueo: null },
   ]);
 
   private temporizador: ReturnType<typeof setInterval> | null = null;

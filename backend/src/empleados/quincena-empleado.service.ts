@@ -6,6 +6,7 @@ import { EntradaService } from '../common/entrada.service';
 import { TablasService } from '../common/tablas.service';
 import { Captura, Periodo } from '../database/models/nomina.models';
 import { DescuentoPlazo, Empleado, EmpleadoConcepto, MovimientoPersonal } from '../database/models/personal.models';
+import { esMando, tablasConDisparos } from '../motor/disparos';
 import { calcularRecibo, diasPagables } from '../motor/motor';
 import { fechasDeQuincena, quincenaDeFecha } from '../motor/periodos';
 
@@ -41,7 +42,7 @@ export class QuincenaEmpleadoService {
     const q = periodo ?? quincenaDeFecha(hoyMexico());
     const fechas = periodo ? { inicio: periodo.fechaInicio, fin: periodo.fechaFin } : fechasDeQuincena(q.anio, q.quincena);
 
-    const [tab, capturas, permisos, tablas] = await Promise.all([
+    const [tab, capturas, permisos, generales] = await Promise.all([
       this.tablas.tabuladorVigente(fechas.fin).then((t) => t.get(`${empleado.nivel}-${empleado.rango}`) ?? null),
       periodo ? this.capturas.findAll({ where: { periodoId: periodo.id, empleadoId: id } }) : Promise.resolve([] as Captura[]),
       this.movimientos.findAll({
@@ -55,7 +56,9 @@ export class QuincenaEmpleadoService {
       }),
       this.tablas.paraNomina(empleado.tipoNomina, fechas.fin),
     ]);
-    if (periodo) await this.tablas.aplicarAjustes(tablas, periodo.id);
+    if (periodo) await this.tablas.aplicarAjustes(generales, periodo.id);
+    const disparos = periodo ? ((await this.tablas.disparosDe(periodo.id))?.config ?? null) : null;
+    const tablas = disparos ? tablasConDisparos(generales, disparos)[esMando(empleado.nivel, disparos) ? 'mandos' : 'operativos'] : generales;
     const primeraQuincena = periodo ? ((await this.entrada.primerasQuincenas(periodo, [id])).get(id) ?? null) : null;
 
     const fijos = empleado.conceptosFijos.map((f) => ({ conceptoId: f.conceptoId, importe: f.importe, gravaIsr: f.gravaIsr, timbra: f.timbra }));

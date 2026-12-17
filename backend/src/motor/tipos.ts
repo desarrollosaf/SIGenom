@@ -52,9 +52,13 @@ export interface ParametrosMotor {
   tasaIssemymPension: number;
   /** Tope de la base de cotización quincenal ISSEMYM; 0 sin tope. */
   topeIssemym: number;
-  diasAguinaldo: number;
-  diasPrimaVacacional: number;
-  porcentajePrimaVacacional: number;
+  /** Días de sueldo base: el año completo y el adelanto de abril. Ver motor/aguinaldo.ts. */
+  diasAguinaldoAnual: number;
+  diasAguinaldoAbril: number;
+  diasPrimaAnual: number;
+  diasPrimaAbril: number;
+  /** Diputados: quincena base de su aguinaldo; 0 usa la dieta del tabulador. */
+  baseAguinaldoDiputados?: number;
   /** 1: ISR con la tarifa mensual (tablas en mensual); 0: con la quincenal. */
   isrMensual?: number;
   /** 1: en la 2a quincena, ISR del mes menos lo retenido en la 1a. Solo con tarifa mensual. */
@@ -115,8 +119,6 @@ export interface EmpleadoMotor {
   sci?: boolean;
   /** Solo en la 2a quincena: base gravable e ISR retenido en la 1a del mismo mes. */
   primeraQuincena?: { baseIsr: number; isr: number } | null;
-  /** Para aguinaldo y prima: parte del año trabajada (0 a 1). */
-  proporcionAnual?: number;
   /** Decisión del administrador para esta quincena cuando su XML saldría negativo. */
   timbrado?: DecisionTimbrado | null;
 }

@@ -31,9 +31,11 @@ export class DispersionController {
     @Query('layout') layout = 'citibanamex',
     @Query('fecha') fecha?: string,
     @Query('secuencia') secuencia?: string,
+    @Query('disparo') disparo?: string,
   ) {
-    const { nombre, contenido } = await this.dispersion.archivo(id, layout, fecha || hoyMexico(), Number(secuencia) || 1);
-    await this.bitacora.registrar({ usuario: u.usuario, entidad: 'calculo', entidadId: id, accion: 'genera_dispersion', despues: { archivo: nombre, layout, fecha: fecha || hoyMexico(), secuencia: Number(secuencia) || 1 } });
+    const cual = disparo === '1' || disparo === '2' ? Number(disparo) : undefined;
+    const { nombre, contenido } = await this.dispersion.archivo(id, layout, fecha || hoyMexico(), Number(secuencia) || 1, cual);
+    await this.bitacora.registrar({ usuario: u.usuario, entidad: 'calculo', entidadId: id, accion: 'genera_dispersion', despues: { archivo: nombre, layout, fecha: fecha || hoyMexico(), secuencia: Number(secuencia) || 1, ...(cual ? { disparo: cual } : {}) } });
     res.setHeader('Content-Type', layout === 'csv' ? 'text/csv; charset=utf-8' : 'text/plain; charset=us-ascii');
     res.setHeader('Content-Disposition', `attachment; filename="${nombre}"`);
     res.send(contenido);

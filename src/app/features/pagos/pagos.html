@@ -6,12 +6,16 @@
       <h1 class="titulo">Pagos y dispersión</h1>
       <p class="apagado">Cómo se paga la nómina calculada: transferencia, cheque, y quiénes no se pueden pagar todavía.</p>
     </div>
-    @if (calculos().length > 1) {
-      <select class="campo" style="width: auto" [ngModel]="calculoId()" (ngModelChange)="calculoId.set($event)" aria-label="Cálculo">
+  </header>
+  }
+
+  @if (calculos().length > 1) {
+    <label style="display: block; margin-bottom: 16px">
+      <span class="etiqueta">Qué vas a pagar</span>
+      <select class="campo" style="width: auto; max-width: 100%" [ngModel]="calculoId()" (ngModelChange)="calculoId.set($event)">
         @for (c of calculos(); track c.id) {<option [ngValue]="c.id">{{ nombres[c.tipo] }} · {{ c.totalNeto | moneda }}</option>}
       </select>
-    }
-  </header>
+    </label>
   }
 
   @if (!calculos().length) {
@@ -56,6 +60,15 @@
               @for (l of r.layouts; track l.clave) {<option [value]="l.clave">{{ l.nombre }}</option>}
             </select>
           </div>
+          @if (r.disparos; as x) {
+            <div class="ancho">
+              <label class="etiqueta" for="pago-disparo">Disparo</label>
+              <select class="campo" id="pago-disparo" [(ngModel)]="disparo">
+                <option [ngValue]="1">Primero · {{ x.primero.importe | moneda }} · {{ x.primero.total | numero }} cuentas</option>
+                <option [ngValue]="2" [disabled]="!x.segundo.total">Segundo · {{ x.segundo.importe | moneda }} · {{ x.segundo.total | numero }} cuentas</option>
+              </select>
+            </div>
+          }
           <div><label class="etiqueta">Fecha de aplicación</label><input class="campo" type="date" [(ngModel)]="fecha" /></div>
           <div><label class="etiqueta">Secuencia del día</label><input class="campo cifra" type="number" min="1" max="99" [(ngModel)]="secuencia" /></div>
         </div>

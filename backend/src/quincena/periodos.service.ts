@@ -270,6 +270,8 @@ export function vistaCalculo(c: Calculo) {
     id: c.id,
     periodoId: c.periodoId,
     tipo: c.tipo,
+    /** Aguinaldo: si es el pago de abril o el de diciembre. */
+    pago: (c.tablas?.['aguinaldo'] as { pago?: string } | undefined)?.pago ?? null,
     estado: c.estado,
     totalEmpleados: c.totalEmpleados,
     procesados: c.procesados,

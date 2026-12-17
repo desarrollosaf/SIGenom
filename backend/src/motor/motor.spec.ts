@@ -48,9 +48,10 @@ const tablas: TablasMotor = {
     tasaIssemymSalud: 0.04625,
     tasaIssemymPension: 0,
     topeIssemym: 0,
-    diasAguinaldo: 40,
-    diasPrimaVacacional: 10,
-    porcentajePrimaVacacional: 25,
+    diasAguinaldoAnual: 60,
+    diasAguinaldoAbril: 20,
+    diasPrimaAnual: 25,
+    diasPrimaAbril: 12.5,
     umaDiaria: 113.14,
   },
   conceptos: new Map([sueldo, despensa, isr, salud, prestamo, pension, aguinaldo].map((c) => [c.id, c])),
@@ -131,13 +132,6 @@ describe('calcularRecibo', () => {
     );
     expect(r.neto).toBeLessThan(0);
     expect(r.observaciones.join(' ')).toContain('Neto negativo');
-  });
-
-  it('calcula aguinaldo proporcional con la parte exenta de 30 UMA', () => {
-    const r = calcularRecibo({ ...base, proporcionAnual: 0.5 }, tablas, 'aguinaldo');
-    // 400 diarios * 40 días * 0.5 = 8000; exento 30 * 113.14 = 3394.20; gravado 4605.80
-    expect(r.totalPercepciones).toBe(8000);
-    expect(r.baseIsr).toBe(4605.8);
   });
 });
 

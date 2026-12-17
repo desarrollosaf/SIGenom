@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectModel } from '@nestjs/sequelize';
 import type { Queue } from 'bullmq';
 import { Op, Sequelize, WhereOptions } from 'sequelize';
+import { AguinaldoService, type OpcionesAguinaldo, QUINCENAS_PAGO } from '../common/aguinaldo.service';
 import { BitacoraService } from '../common/bitacora.service';
 import { contiene, patron } from '../common/busqueda';
 import { COLA_CALCULOS } from '../config/conexiones';
@@ -20,6 +21,7 @@ export class CalculosService {
     @InjectQueue(COLA_CALCULOS) private readonly cola: Queue<TrabajoCalculo>,
     private readonly periodos: PeriodosService,
     private readonly bitacora: BitacoraService,
+    private readonly aguinaldo: AguinaldoService,
     @InjectModel(Calculo) private readonly calculos: typeof Calculo,
     @InjectModel(Recibo) private readonly modeloRecibo: typeof Recibo,
     @InjectModel(Adscripcion) private readonly adscripciones: typeof Adscripcion,
@@ -27,7 +29,7 @@ export class CalculosService {
   ) {}
 
   /** Encola el cálculo; el worker lo procesa y va guardando su avance. */
-  async solicitar(periodoId: number, tipo: TipoCalculo, usuario: string) {
+  async solicitar(periodoId: number, tipo: TipoCalculo, usuario: string, aguinaldo?: OpcionesAguinaldo) {
     const periodo = await this.periodos.abierto(periodoId);
     const enCurso = await this.calculos.findOne({ where: { periodoId, estado: { [Op.in]: ['en_cola', 'procesando'] } } });
     if (enCurso) throw new ConflictException('Ya hay un cálculo en curso para esta quincena.');
@@ -35,9 +37,37 @@ export class CalculosService {
       const prenomina = await this.calculos.count({ where: { periodoId, tipo: 'prenomina', estado: 'terminado' } });
       if (!prenomina) throw new BadRequestException('Calcula y revisa la prenómina antes de la nómina definitiva.');
     }
-    const calculo = await this.calculos.create({ periodoId, tipo, estado: 'en_cola', solicitadoPor: usuario });
+    if (tipo === 'aguinaldo') await this.revisarAguinaldo(periodo, aguinaldo);
+    const calculo = await this.calculos.create({ periodoId, tipo, estado: 'en_cola', solicitadoPor: usuario, tablas: aguinaldo ? { aguinaldo } : null });
     await this.cola.add('calcular', { calculoId: calculo.id }, { jobId: `calculo-${calculo.id}`, attempts: 2, backoff: { type: 'fixed', delay: 5000 } });
-    await this.bitacora.registrar({ usuario, entidad: 'periodo', entidadId: periodoId, accion: `calcula_${tipo}`, despues: { calculo: calculo.id } });
+    await this.bitacora.registrar({ usuario, entidad: 'periodo', entidadId: periodoId, accion: `calcula_${tipo}`, despues: { calculo: calculo.id, ...aguinaldo } });
+    return vistaCalculo(calculo);
+  }
+
+  /** Un pago de aguinaldo se guarda una sola vez en el año, y nunca si ya lo pagó el sistema anterior. */
+  private async revisarAguinaldo(periodo: Periodo, opciones?: OpcionesAguinaldo) {
+    if (!opciones) throw new BadRequestException('Indica si es el pago de abril o el de diciembre.');
+    const [desde, hasta] = QUINCENAS_PAGO[opciones.pago];
+    if (periodo.quincena < desde || periodo.quincena > hasta) {
+      throw new BadRequestException(`El pago de ${opciones.pago} se guarda en una quincena de la ${desde} a la ${hasta}.`);
+    }
+    const anterior = await this.aguinaldo.delSistemaAnterior(periodo.tipoNomina, periodo.anio, opciones.pago);
+    if (anterior) throw new ConflictException(`El aguinaldo de ${opciones.pago} de ${periodo.anio} ya lo pagó el sistema anterior.`);
+    const otros = await this.calculos.findAll({
+      where: { tipo: 'aguinaldo', estado: 'terminado', periodoId: { [Op.ne]: periodo.id } },
+      include: [{ model: Periodo, where: { anio: periodo.anio, tipoNomina: periodo.tipoNomina } }],
+    });
+    const otro = otros.find((c) => (c.tablas?.['aguinaldo'] as OpcionesAguinaldo | undefined)?.pago === opciones.pago);
+    if (otro) throw new ConflictException(`El aguinaldo de ${opciones.pago} ya está calculado en la quincena ${otro.periodo.quincena}. Descártalo primero si lo quieres en esta.`);
+  }
+
+  /** Quita de lo pagado un aguinaldo que no se va a usar; el cálculo queda en el historial. */
+  async descartarAguinaldo(id: number, usuario: string) {
+    const calculo = await this.buscar(id);
+    if (calculo.tipo !== 'aguinaldo' || calculo.estado !== 'terminado') throw new BadRequestException('Ese cálculo no es un aguinaldo vigente.');
+    await this.periodos.abierto(calculo.periodoId);
+    await calculo.update({ estado: 'reemplazado', error: `Descartado por ${usuario}.` });
+    await this.bitacora.registrar({ usuario, entidad: 'periodo', entidadId: calculo.periodoId, accion: 'descarta_aguinaldo', antes: { calculo: id, neto: calculo.totalNeto } });
     return vistaCalculo(calculo);
   }
 

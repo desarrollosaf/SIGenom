@@ -10,8 +10,6 @@ import type {
   TablasMotor,
 } from './tipos';
 
-export type ModoCalculo = 'quincenal' | 'aguinaldo' | 'prima_vacacional';
-
 /** ISR del retroactivo por alta o reingreso, que se calcula aparte (601). */
 const CLAVE_ISR_RETRO = 601;
 /** En la numeración de Cata-pd, las percepciones arriba de 100 son retroactivos (clave + 100). */
@@ -35,11 +33,7 @@ interface Linea {
  *   4. Cuotas ISSEMYM y SCI sobre la base de cotización; las de los retroactivos van aparte.
  *   5. Descuentos a plazo y pensiones alimenticias, al final porque pueden ir sobre el neto.
  */
-export function calcularRecibo(
-  empleado: EmpleadoMotor,
-  tablas: TablasMotor,
-  modo: ModoCalculo = 'quincenal',
-): ResultadoRecibo {
+export function calcularRecibo(empleado: EmpleadoMotor, tablas: TablasMotor): ResultadoRecibo {
   const p = tablas.parametros;
   const lineas: Linea[] = [];
   const observaciones: string[] = [];
@@ -74,37 +68,25 @@ export function calcularRecibo(
   };
 
   const dias = Math.max(0, Math.min(empleado.dias, p.diasQuincena));
-  const sueldoDiario = aCentavos(empleado.sueldoMensual) / 30;
 
-  if (modo === 'quincenal') {
-    if (dias === 0) observaciones.push('Sin días por pagar en la quincena.');
-    const proporcion = dias / p.diasQuincena;
-    // Sueldo mensual entre dos quincenas, proporcional a los días: 15 días = media mensualidad.
-    agregar(calculado('sueldo'), Math.round((aCentavos(empleado.sueldoMensual) / 2) * proporcion));
-    agregar(
-      calculado('compensacion'),
-      Math.round((aCentavos(empleado.compensacionMensual) / 2) * proporcion),
-    );
-    agregar(
-      calculado('gratificacion'),
-      Math.round((aCentavos(empleado.gratificacionMensual ?? 0) / 2) * proporcion),
-    );
-    for (const fijo of empleado.fijos) {
-      const concepto = porId(fijo.conceptoId);
-      if (!concepto) continue;
-      // Las percepciones fijas se pagan por día trabajado; las deducciones fijas van completas.
-      const factor = concepto.naturaleza === 'P' ? proporcion : 1;
-      agregar(concepto, Math.round(aCentavos(fijo.importe) * factor), undefined, fijo);
-    }
-  } else {
-    const anual = Math.max(0, Math.min(empleado.proporcionAnual ?? 1, 1));
-    const exentoUma = modo === 'aguinaldo' ? 30 : 15;
-    const exento = aCentavos(p.umaDiaria * exentoUma);
-    const importe =
-      modo === 'aguinaldo'
-        ? Math.round(sueldoDiario * p.diasAguinaldo * anual)
-        : Math.round(sueldoDiario * p.diasPrimaVacacional * (p.porcentajePrimaVacacional / 100));
-    agregar(calculado(modo), importe, Math.max(0, importe - exento));
+  if (dias === 0) observaciones.push('Sin días por pagar en la quincena.');
+  const proporcion = dias / p.diasQuincena;
+  // Sueldo mensual entre dos quincenas, proporcional a los días: 15 días = media mensualidad.
+  agregar(calculado('sueldo'), Math.round((aCentavos(empleado.sueldoMensual) / 2) * proporcion));
+  agregar(
+    calculado('compensacion'),
+    Math.round((aCentavos(empleado.compensacionMensual) / 2) * proporcion),
+  );
+  agregar(
+    calculado('gratificacion'),
+    Math.round((aCentavos(empleado.gratificacionMensual ?? 0) / 2) * proporcion),
+  );
+  for (const fijo of empleado.fijos) {
+    const concepto = porId(fijo.conceptoId);
+    if (!concepto) continue;
+    // Las percepciones fijas se pagan por día trabajado; las deducciones fijas van completas.
+    const factor = concepto.naturaleza === 'P' ? proporcion : 1;
+    agregar(concepto, Math.round(aCentavos(fijo.importe) * factor), undefined, fijo);
   }
 
   for (const captura of empleado.capturas) {
@@ -120,7 +102,7 @@ export function calcularRecibo(
   let isrCausado: number;
   let subsidio: number;
   let baseTarifa = baseIsr;
-  if (p.isrMensual && modo === 'quincenal') {
+  if (p.isrMensual) {
     const cinco = p.redondeoIsr === 5;
     const primera = p.isrAjusteMensual && empleado.primeraQuincena;
     const r = isrMensual(baseIsr, tablas.isr, tablas.subsidio, {
@@ -135,7 +117,7 @@ export function calcularRecibo(
     agregar(calculado('isr'), r.isr);
   } else {
     isrCausado = isrDeTarifa(baseIsr, tablas.isr);
-    subsidio = modo === 'quincenal' ? subsidioDeTabla(baseIsr, tablas.subsidio) : 0;
+    subsidio = subsidioDeTabla(baseIsr, tablas.subsidio);
     // Desde 2024 el subsidio solo reduce el impuesto: si es mayor, la diferencia no se entrega.
     agregar(calculado('isr'), Math.max(0, isrCausado - subsidio));
   }
@@ -143,27 +125,25 @@ export function calcularRecibo(
   // --- ISSEMYM ---------------------------------------------------------------------------------
   let baseIssemym = 0;
   let baseIssemymRetro = 0;
-  if (modo === 'quincenal') {
-    // Sin claves para el retroactivo (611/612), sus cuotas se quedan en las normales.
-    const aparte = !!(calculado('issemym_pens_retro') && calculado('issemym_salud_retro'));
-    const cotiza = (retro: boolean) => {
-      const base = lineas
-        .filter((l) => l.concepto.naturaleza === 'P' && (aparte ? esRetro(l.concepto) === retro : !retro))
-        .reduce((suma, l) => suma + Math.round(l.centavos * l.concepto.factorIssemym), 0);
-      return p.topeIssemym > 0 ? Math.min(base, aCentavos(p.topeIssemym)) : base;
-    };
-    baseIssemym = cotiza(false);
-    agregar(calculado('issemym_salud'), porTasa(baseIssemym, p.tasaIssemymSalud));
-    agregar(calculado('issemym_pension'), porTasa(baseIssemym, p.tasaIssemymPension));
-    if (aparte) {
-      baseIssemymRetro = cotiza(true);
-      agregar(calculado('issemym_salud_retro'), porTasa(baseIssemymRetro, p.tasaIssemymSalud));
-      agregar(calculado('issemym_pens_retro'), porTasa(baseIssemymRetro, p.tasaIssemymPension));
-    }
-    if (empleado.sci) {
-      agregar(calculado('sci'), porTasa(baseIssemym, p.tasaSci ?? 0));
-      agregar(calculado('sci_retro'), porTasa(baseIssemymRetro, p.tasaSci ?? 0));
-    }
+  // Sin claves para el retroactivo (611/612), sus cuotas se quedan en las normales.
+  const aparte = !!(calculado('issemym_pens_retro') && calculado('issemym_salud_retro'));
+  const cotiza = (retro: boolean) => {
+    const base = lineas
+      .filter((l) => l.concepto.naturaleza === 'P' && (aparte ? esRetro(l.concepto) === retro : !retro))
+      .reduce((suma, l) => suma + Math.round(l.centavos * l.concepto.factorIssemym), 0);
+    return p.topeIssemym > 0 ? Math.min(base, aCentavos(p.topeIssemym)) : base;
+  };
+  baseIssemym = cotiza(false);
+  agregar(calculado('issemym_salud'), porTasa(baseIssemym, p.tasaIssemymSalud));
+  agregar(calculado('issemym_pension'), porTasa(baseIssemym, p.tasaIssemymPension));
+  if (aparte) {
+    baseIssemymRetro = cotiza(true);
+    agregar(calculado('issemym_salud_retro'), porTasa(baseIssemymRetro, p.tasaIssemymSalud));
+    agregar(calculado('issemym_pens_retro'), porTasa(baseIssemymRetro, p.tasaIssemymPension));
+  }
+  if (empleado.sci) {
+    agregar(calculado('sci'), porTasa(baseIssemym, p.tasaSci ?? 0));
+    agregar(calculado('sci_retro'), porTasa(baseIssemymRetro, p.tasaSci ?? 0));
   }
 
   // --- Descuentos a plazo y pensiones ----------------------------------------------------------
@@ -257,7 +237,7 @@ export function calcularRecibo(
           factorIssemym: l.concepto.factorIssemym,
         }),
       ),
-    dias: modo === 'quincenal' ? dias : 0,
+    dias,
     baseIsr: aPesos(baseIsr),
     baseIssemym: aPesos(baseIssemym),
     baseIssemymRetro: aPesos(baseIssemymRetro),

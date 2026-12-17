@@ -12,7 +12,13 @@ import type {
   Captura,
   AjustesExterno,
   DatosMasiva,
+  Aguinaldo,
   ArranqueAnual,
+  ConfigDisparos,
+  Disparos,
+  PruebaDisparos,
+  IsrAguinaldo,
+  PagoAguinaldo,
   ConceptoAnual,
   DefinicionCatalogo,
   RenglonAnual,
@@ -346,6 +352,34 @@ export class ApiService {
 
   buscarPorClave(filtro: Record<string, string | number | undefined>): Observable<TablaPorClave> {
     return this.http.get<TablaPorClave>(`${this.url}/busqueda-claves`, { params: sinVacios(filtro) as Record<string, string> });
+  }
+
+  aguinaldo(filtro: { tipoNomina: string; anio: number; pago: PagoAguinaldo; isr: IsrAguinaldo }): Observable<Aguinaldo> {
+    return this.http.get<Aguinaldo>(`${this.url}/aguinaldo`, { params: filtro });
+  }
+
+  guardarAguinaldo(datos: { periodoId: number; pago: PagoAguinaldo; isr: IsrAguinaldo }): Observable<Calculo> {
+    return this.http.post<Calculo>(`${this.url}/aguinaldo`, datos);
+  }
+
+  disparos(tipoNomina: string, periodoId?: number): Observable<Disparos> {
+    return this.http.get<Disparos>(`${this.url}/disparos`, { params: sinVacios({ tipoNomina, periodoId }) as Record<string, string> });
+  }
+
+  probarDisparos(datos: { periodoId: number; config: ConfigDisparos; anio?: number; quincena?: number; empleadoId?: number; soloDistintas?: boolean }): Observable<PruebaDisparos> {
+    return this.http.post<PruebaDisparos>(`${this.url}/disparos/simular`, datos);
+  }
+
+  excelDisparos(datos: { periodoId: number; config: ConfigDisparos; anio?: number; quincena?: number }): Observable<Blob> {
+    return this.http.post(`${this.url}/disparos/excel`, datos, { responseType: 'blob' });
+  }
+
+  guardarDisparos(periodoId: number, config: ConfigDisparos | null, sustento: string): Observable<Disparos> {
+    return this.http.put<Disparos>(`${this.url}/disparos/${periodoId}`, { config, sustento });
+  }
+
+  descartarAguinaldo(calculoId: number): Observable<Calculo> {
+    return this.http.post<Calculo>(`${this.url}/aguinaldo/${calculoId}/descartar`, {});
   }
 
   homologacion(filtro: Record<string, string | number | undefined>): Observable<Homologacion> {

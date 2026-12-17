@@ -148,7 +148,7 @@ export class MasivasService {
   /** A quiénes, y cómo cambia el recibo de todos juntos. */
   private async calcular(periodo: Periodo, datos: DatosMasiva) {
     const { filtro, conceptoId, importe, gravaIsr, timbra } = datos;
-    const ctx = await this.entrada.contexto(periodo, 'quincenal');
+    const ctx = await this.entrada.contexto(periodo);
     const movimiento = { conceptoId, importe, gravaIsr, timbra };
     const ids: number[] = [];
     const suma = { isr: 0, issemym: 0, neto: 0 };
@@ -173,14 +173,14 @@ export class MasivasService {
       });
       if (!lote.length) break;
       ultimoId = lote[lote.length - 1].id;
-      for (const { empleado, entrada } of await this.entrada.entradas(ctx, lote)) {
+      for (const { empleado, entrada, tablas } of await this.entrada.entradas(ctx, lote)) {
         const tiene = entrada.capturas.some((c) => c.conceptoId === conceptoId) || entrada.fijos.some((f) => f.conceptoId === conceptoId);
         if (tiene) conClave++;
         if (tiene && filtro.omitirConClave) continue;
-        const antes = calcularRecibo(entrada, ctx.tablas);
+        const antes = calcularRecibo(entrada, tablas);
         if (antes.totalPercepciones <= 0) sinPago++;
         if (antes.totalPercepciones <= 0 && filtro.soloConPago) continue;
-        const despues = calcularRecibo({ ...entrada, capturas: [...entrada.capturas, movimiento] }, ctx.tablas);
+        const despues = calcularRecibo({ ...entrada, capturas: [...entrada.capturas, movimiento] }, tablas);
         const de = (r: typeof antes, ...cuales: string[]) =>
           r.lineas.reduce((s, l) => (cuales.includes(ctx.tablas.conceptos.get(l.conceptoId)?.calculado ?? '') ? s + Math.round(l.importe * 100) : s), 0);
         suma.isr += de(despues, 'isr') - de(antes, 'isr');

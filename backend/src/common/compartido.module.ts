@@ -1,6 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { SigenomDbModule } from '../database/sigenom-db.module';
+import { AguinaldoService } from './aguinaldo.service';
 import { BitacoraService } from './bitacora.service';
+import { DisparosService } from './disparos.service';
 import { EntradaService } from './entrada.service';
 import { TablasService } from './tablas.service';
 
@@ -8,7 +10,7 @@ import { TablasService } from './tablas.service';
 @Global()
 @Module({
   imports: [SigenomDbModule],
-  providers: [BitacoraService, TablasService, EntradaService],
-  exports: [SigenomDbModule, BitacoraService, TablasService, EntradaService],
+  providers: [BitacoraService, TablasService, EntradaService, AguinaldoService, DisparosService],
+  exports: [SigenomDbModule, BitacoraService, TablasService, EntradaService, AguinaldoService, DisparosService],
 })
 export class CompartidoModule {}

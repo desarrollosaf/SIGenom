@@ -163,8 +163,9 @@ export class AjusteNetoService {
       include: [{ model: EmpleadoConcepto }, { model: DescuentoPlazo, where: { activo: true }, required: false }],
     });
     if (!empleado || empleado.tipoNomina !== periodo.tipoNomina) throw new NotFoundException('El empleado no pertenece a esta nómina.');
-    const ctx = await this.entrada.contexto(periodo, 'quincenal');
-    const [{ entrada }] = await this.entrada.entradas(ctx, [empleado]);
+    const general = await this.entrada.contexto(periodo);
+    const [{ entrada, tablas }] = await this.entrada.entradas(general, [empleado]);
+    const ctx = { ...general, tablas };
     return { periodo, empleado, ctx, entrada };
   }
 }

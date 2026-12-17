@@ -111,4 +111,4 @@ export class ReciboPdfService {
 const fechaCorta = (fecha: string | null) => (fecha ? fecha.split('-').reverse().join('/') : '');
 
 const etiquetaTipo = (tipo: string) =>
-  ({ prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo', prima_vacacional: 'Prima vacacional' })[tipo] ?? tipo;
+  ({ prenomina: 'Prenómina', nomina: 'Nómina', aguinaldo: 'Aguinaldo y prima', prima_vacacional: 'Prima vacacional' })[tipo] ?? tipo;

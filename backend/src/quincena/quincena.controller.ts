@@ -121,7 +121,8 @@ class RetroactivoDto {
 }
 
 class CalcularDto {
-  @IsIn(['prenomina', 'nomina', 'aguinaldo', 'prima_vacacional']) tipo: TipoCalculo;
+  /** El aguinaldo se calcula en su propia pantalla (aguinaldo.controller.ts). */
+  @IsIn(['prenomina', 'nomina']) tipo: TipoCalculo;
 }
 
 @Controller()
