@@ -6,7 +6,9 @@ import { EntradaService } from '../common/entrada.service';
 import { TablasService } from '../common/tablas.service';
 import { Captura, Periodo } from '../database/models/nomina.models';
 import { DescuentoPlazo, Empleado, EmpleadoConcepto, MovimientoPersonal } from '../database/models/personal.models';
-import { esMando, tablasConDisparos } from '../motor/disparos';
+import { type ConfigDisparos, esMando, partirPago, tablasConDisparos } from '../motor/disparos';
+import { claseDeduccion, partidasLegales } from '../motor/timbrado';
+import type { ResultadoRecibo, TablasMotor } from '../motor/tipos';
 import { calcularRecibo, diasPagables } from '../motor/motor';
 import { fechasDeQuincena, quincenaDeFecha } from '../motor/periodos';
 
@@ -114,6 +116,34 @@ export class QuincenaEmpleadoService {
       totalDeducciones: resultado.totalDeducciones,
       neto: resultado.neto,
       observaciones: resultado.observaciones,
+      disparos: disparos ? enDisparos(resultado, empleado.nivel, disparos, tablas) : null,
     };
   }
+}
+
+/** Cómo se le deposita si la quincena va en dos disparos: los dos comprobantes y, de lo que se cobra en ambos, por qué. */
+function enDisparos(resultado: ResultadoRecibo, nivel: number, config: ConfigDisparos, tablas: TablasMotor) {
+  const conceptos = [...tablas.conceptos.values()];
+  const pago = partirPago(resultado.lineas, nivel, config, conceptos);
+  const legales = partidasLegales(conceptos);
+  const porClave = new Map(conceptos.map((c) => [c.clave, c]));
+  const movidas = new Set(pago.movidos.map((m) => m.clave));
+  const [uno, dos] = pago.lineas;
+  const repartidos = uno
+    .filter((l) => l.naturaleza === 'D' && !l.incluye)
+    .flatMap((l) => {
+      const otra = dos.find((x) => x.naturaleza === 'D' && !x.incluye && x.clave === l.clave);
+      if (!otra) return [];
+      const c = porClave.get(l.clave);
+      const clase = claseDeduccion({ descripcion: l.descripcion, partida: c?.partida ?? null, calculado: c?.calculado ?? null }, legales);
+      const motivo = movidas.has(l.clave)
+        ? 'En un depósito no alcanzaba para cobrarlo completo, y el resto pasó al otro.'
+        : clase === 'legal'
+          ? 'Es una cuota sobre lo que cotiza: se cobra de cada depósito por lo que cotiza en él.'
+          : clase === 'pension'
+            ? 'Es un porcentaje de lo que cobra: se toma de cada depósito según lo que queda en él después de ISR y cuotas.'
+            : 'Se cobra de cada depósito en proporción a lo que se paga en él.';
+      return [{ clave: l.clave, descripcion: l.descripcion, total: Math.round((l.importe + otra.importe) * 100) / 100, primero: l.importe, segundo: otra.importe, motivo }];
+    });
+  return { mando: esMando(nivel, config), enUno: pago.enUno, primero: pago.primero, segundo: pago.segundo, lineas: pago.lineas, repartidos };
 }

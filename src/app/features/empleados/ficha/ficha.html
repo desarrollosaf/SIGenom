@@ -156,6 +156,71 @@
             Base ISR {{ q.baseIsr | moneda }} · ISR causado {{ q.isrCausado | moneda }} · subsidio {{ q.subsidio | moneda }} · base ISSEMYM {{ q.baseIssemym | moneda }}.
             El sueldo, la compensación y la gratificación salen del tabulador (nivel {{ f.nivel }}, rango {{ f.rango }}).
           </p>
+
+          @if (q.disparos; as d) {
+            <div class="cabeza-seccion" style="margin: 24px 0 10px">
+              <div>
+                <h2 class="titulo-chico">Cómo se le deposita</h2>
+                @if (d.segundo > 0) {
+                  <p class="apagado chico">Es la misma quincena de arriba, pagada en dos depósitos. En el primero va lo del tabulador (sueldo, compensación y gratificaciones) y en el segundo lo demás. Los dos suman su neto.</p>
+                } @else if (d.mando) {
+                  <p class="apagado chico">Por su nivel es mando: se le paga todo en un solo depósito.</p>
+                } @else if (d.enUno) {
+                  <p class="apagado chico">Le tocaban dos depósitos, pero con sus descuentos no alcanza en los dos: se le paga todo en uno.</p>
+                } @else {
+                  <p class="apagado chico">Solo cobra claves del tabulador: todo va en un solo depósito.</p>
+                }
+              </div>
+            </div>
+            <div class="depositos">
+              @for (lineas of d.lineas; track $index) {
+                @if (lineas.length) {
+                  <div class="tabla-marco">
+                    <table class="tabla">
+                      <thead><tr><th colspan="2">{{ d.segundo > 0 ? ($first ? 'Primer depósito' : 'Segundo depósito') : 'Depósito único' }}</th><th class="der">Percepción</th><th class="der">Deducción</th></tr></thead>
+                      <tbody>
+                        @for (l of lineas; track $index) {
+                          <tr>
+                            <td class="mono tenue min">{{ l.clave.toString().padStart(3, '0') }}</td>
+                            <td>{{ l.descripcion }}@if (l.incluye) {<span class="tenue chico"> · junta {{ lista(l.incluye) }}</span>}@if (enLosDos(d, l)) {<span class="insignia sin-punto azul origen">una parte</span>}</td>
+                            <td class="der cifra">{{ l.naturaleza === 'P' ? (l.importe | moneda) : '' }}</td>
+                            <td class="der cifra negativo">{{ l.naturaleza === 'D' ? (l.importe | moneda) : '' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                      <tfoot>
+                        <tr><td colspan="2">Totales</td><td class="der cifra">{{ suma(lineas, 'P') | moneda }}</td><td class="der cifra">{{ suma(lineas, 'D') | moneda }}</td></tr>
+                        <tr><td colspan="2">Se le deposita</td><td class="der cifra" colspan="2" style="color: var(--verde); font-size: 1rem">{{ ($first ? d.primero : d.segundo) | moneda }}</td></tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                }
+              }
+            </div>
+            @if (d.segundo > 0) {
+              <p class="cuenta chico"><span>Primer depósito <strong>{{ d.primero | moneda }}</strong></span><span>+</span><span>Segundo depósito <strong>{{ d.segundo | moneda }}</strong></span><span>=</span><span>Neto de la quincena <strong>{{ q.neto | moneda }}</strong></span></p>
+            }
+            @if (d.repartidos.length) {
+              <h3 class="titulo-chico" style="margin: 18px 0 4px; font-size: .9375rem">Descuentos que se cobran una parte en cada depósito</h3>
+              <p class="apagado chico" style="margin-bottom: 10px">El descuento es el mismo de siempre; solo se divide entre los dos depósitos.</p>
+              <div class="tabla-marco">
+                <table class="tabla">
+                  <thead><tr><th>Descuento</th><th class="der">Total</th><th class="der">En el primero</th><th class="der">En el segundo</th><th>Por qué se divide</th></tr></thead>
+                  <tbody>
+                    @for (r of d.repartidos; track r.clave) {
+                      <tr>
+                        <td data-et="Descuento"><span class="mono tenue">{{ r.clave.toString().padStart(3, '0') }}</span> {{ r.descripcion }}</td>
+                        <td class="der cifra" data-et="Total">{{ r.total | moneda }}</td>
+                        <td class="der cifra" data-et="En el primero">{{ r.primero | moneda }}</td>
+                        <td class="der cifra" data-et="En el segundo">{{ r.segundo | moneda }}</td>
+                        <td class="chico motivo" data-et="Por qué se divide">{{ r.motivo }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
         }
 
         @if (puede() && quincena()?.periodo?.id) {

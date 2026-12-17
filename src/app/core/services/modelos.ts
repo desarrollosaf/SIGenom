@@ -271,6 +271,15 @@ export interface QuincenaEmpleado {
   totalDeducciones: number;
   neto: number;
   observaciones: string[];
+  /** Si su quincena se paga en dos disparos: los dos depósitos y lo que se cobra en ambos. */
+  disparos: {
+    mando: boolean;
+    enUno: boolean;
+    primero: number;
+    segundo: number;
+    lineas: [LineaDisparo[], LineaDisparo[]];
+    repartidos: { clave: number; descripcion: string; total: number; primero: number; segundo: number; motivo: string }[];
+  } | null;
 }
 
 /** Un recibo calculado sin guardarse. */

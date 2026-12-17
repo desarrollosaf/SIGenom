@@ -83,7 +83,7 @@ const POR_PAGINA = 50;
         </div>
 
         <h2 class="titulo-chico sub-titulo">Descuentos</h2>
-        <p class="apagado chico">Repartir: las cuotas se parten según lo que cotiza en cada disparo, y la pensión según lo que queda en cada uno después de ISR y cuotas.</p>
+        <p class="apagado chico">Aquí eliges de cuál de los dos depósitos sale cada descuento. <strong>Parte en cada uno</strong> quiere decir que el descuento no cambia, pero se cobra un pedazo en el primero y otro en el segundo: las cuotas, según lo que cotiza en cada uno; la pensión, según lo que queda en cada uno después de ISR y cuotas. En la ficha de cada empleado, en Percepciones y deducciones, se ve con sus números.</p>
         <label class="otros">
           <span class="etiqueta">Número de la clave "Otros"</span>
           <input class="campo cifra" type="number" min="500" max="999" [disabled]="!esAdmin()" [ngModel]="claveOtros()" (ngModelChange)="claveOtros.set(+$event); cambio()" />
@@ -318,7 +318,7 @@ export class DisparosPagina {
   /** Una fila por quincena del año, contra lo que pagó el sistema anterior. */
   protected readonly anio = signal<FilaAnio[]>([]);
   protected readonly comparando = signal(false);
-  protected readonly opciones: { valor: DondeDescuento; titulo: string }[] = [{ valor: 1, titulo: '1º' }, { valor: 2, titulo: '2º' }, { valor: 'repartir', titulo: 'Repartir' }];
+  protected readonly opciones: { valor: DondeDescuento; titulo: string }[] = [{ valor: 1, titulo: '1º' }, { valor: 2, titulo: '2º' }, { valor: 'repartir', titulo: 'Parte en cada uno' }];
   /** La persona con sus dos comprobantes a la vista. */
   protected readonly abierta = signal<number | null>(null);
   protected readonly comprobantes = signal<[LineaDisparo[], LineaDisparo[]] | null>(null);

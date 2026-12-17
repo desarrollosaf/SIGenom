@@ -6,7 +6,7 @@ import { ApiService, mensajeDeError } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AvisosService } from '../../../core/services/avisos.service';
 import { ContextoService } from '../../../core/services/contexto.service';
-import { NOMBRE_CALCULO, type FichaEmpleado, type OrigenClave, type QuincenaEmpleado } from '../../../core/services/modelos';
+import { NOMBRE_CALCULO, type FichaEmpleado, type LineaDisparo, type OrigenClave, type QuincenaEmpleado } from '../../../core/services/modelos';
 import { BuscarClave } from '../../../shared/buscar-clave/buscar-clave';
 import { Cajon } from '../../../shared/cajon/cajon';
 import { FORMATO } from '../../../shared/formato';
@@ -76,6 +76,19 @@ export class FichaEmpleadoPagina {
     return { fuera, diferencia, xml: Math.round((Number(q.neto) - diferencia) * 100) / 100 };
   });
   protected readonly deducciones = computed(() => this.conceptos().filter((c) => c.naturaleza === 'D'));
+
+  protected suma(lineas: LineaDisparo[], naturaleza: 'P' | 'D'): number {
+    return lineas.filter((l) => l.naturaleza === naturaleza).reduce((s, l) => s + Math.round(l.importe * 100), 0) / 100;
+  }
+
+  protected lista(claves: number[]): string {
+    return claves.map((c) => String(c).padStart(3, '0')).join(', ');
+  }
+
+  /** El descuento de esa línea se cobra una parte en cada depósito. */
+  protected enLosDos(d: NonNullable<QuincenaEmpleado['disparos']>, l: LineaDisparo): boolean {
+    return l.naturaleza === 'D' && !l.incluye && d.repartidos.some((r) => r.clave === l.clave);
+  }
   protected readonly motivos = computed(() => this.contexto.opciones()?.motivos ?? []);
   protected readonly sueldoQuincenal = computed(() => {
     const t = this.ficha()?.tabulador;

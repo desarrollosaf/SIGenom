@@ -178,3 +178,9 @@
     background: #fff;
   }
 }
+
+.depositos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+.depositos .insignia { margin-left: 6px; }
+.cuenta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-top: 12px; color: var(--apagado); }
+.cuenta strong { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.motivo { max-width: 46ch; white-space: normal; }
